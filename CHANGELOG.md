@@ -1,5 +1,20 @@
 # Runeglow
 
+## 1.1.0
+
+- **Procs now show up in combat.** The game hides buff details from addons during combat, so a proc
+  that started mid-fight used to stay invisible until combat ended. Runeglow now shows its icons with
+  Blizzard's own secure aura frames: procs appear, refresh, count down and disappear in combat as
+  they happen, stack counts and pulse included.
+- Built-in procs work in and out of combat in any client language. Revelation's per-class buff is
+  found automatically.
+- `/runeglow add` and `remove` accept a **spell ID** as well as a buff name. A buff added by name is
+  tracked in combat once Runeglow has seen it on you outside combat (or can look it up by name).
+- New `/runeglow probe [proc]` shows how Runeglow is tracking a proc right now (Insight by default).
+- `/runeglow status` shows what each tracked buff is currently using.
+- Moving icons and *Preview icons* work as before. Icon size and scale changes made in combat
+  apply when combat ends.
+
 ## 1.0.1
 
 - **Fixed**: opening Runeglow's options could break the search bar in Blizzard's *Options* window
