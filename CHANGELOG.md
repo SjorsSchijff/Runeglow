@@ -1,5 +1,11 @@
 # Runeglow
 
+## Unreleased
+
+- **Fixed**: Revelation didn't show for Mages and Paladins (and for other classes if Runeglow failed to find
+  their buff at login), because each class gets its own Revelation buff. Runeglow now knows all seven:
+  Mage, Priest, Warlock, Druid, Hunter, Shaman and Paladin.
+
 ## 1.1.0
 
 - **Procs now show up in combat.** The game hides buff details from addons during combat, so a proc

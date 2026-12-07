@@ -31,8 +31,9 @@
 --
 -- CustomAuraContainer filters by spell ID, not by name. Built-in procs with a
 -- fixed spell ID work immediately; Revelation (which has a buff per class)
--- discovers adjacent variants from C_Spell.GetSpellInfo at login and learns any
--- remaining class ID automatically when seen out of combat. Buffs added via
+-- lists every class's buff ID, also scans for adjacent variants via
+-- C_Spell.GetSpellInfo at login, and learns any ID it still misses when seen
+-- out of combat. Buffs added via
 -- /runeglow add accept either a spell ID or a buff name; names are resolved via
 -- C_Spell.GetSpellInfo or learned the first time they appear out of combat and
 -- persisted in RuneglowDB.resolvedIDs. Any still-unresolved name-only buff (or
@@ -51,7 +52,17 @@ RG.KNOWN = {
 		key = "revelation",
 		name = "Revelation",
 		predicateID = 1323392,
-		seedSpellIDs = { 1323392 },
+		-- One buff per class (Wowhead Forever). Mage's and Paladin's are too far
+		-- from the others for the variant scan to find, so list every one.
+		seedSpellIDs = {
+			1248808, -- Mage
+			1323377, -- Priest
+			1323392, -- Warlock
+			1323400, -- Druid
+			1323410, -- Hunter
+			1323418, -- Shaman
+			1323419, -- Paladin
+		},
 		discoverVariants = true,
 		label = "Revelation (weapon)",
 		tooltip = "When a non-periodic spell fails to crit: your next non-periodic spell has 100% more crit chance, for 15 seconds or until that spell.",
