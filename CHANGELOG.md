@@ -1,6 +1,6 @@
 # Runeglow
 
-## Unreleased
+## 1.2.0
 
 - **Fixed**: Revelation didn't show for Mages and Paladins (and for other classes if Runeglow failed to find
   their buff at login), because each class gets its own Revelation buff. Runeglow now knows all seven:
