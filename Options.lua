@@ -93,7 +93,7 @@ local function BuildPanel()
 		RG.Print("Icon positions reset.")
 	end)
 
-	Header("Procs", "Buffs are matched by their English name. Add any other buff with /runeglow add <name>.")
+	Header("Procs", "Built-in procs work in and out of combat. Add any other buff with /runeglow add <name or spellID>.")
 	for _, known in ipairs(RG.KNOWN) do
 		Checkbox("TRACK_" .. known.key, known.label, known.tooltip, not known.off,
 			function() return RG.db.tracked[known.key] end,
@@ -160,11 +160,12 @@ local COMMANDS = {
 	{ "unlock", "let the icons be dragged" },
 	{ "scale <0.5-2.0>", "set the scale of every icon and the row" },
 	{ "reset", "put every icon back at its default position" },
-	{ "add <buff name>", "track another buff, in the row" },
-	{ "remove <buff name>", "stop tracking a buff" },
+	{ "add <name or spellID>", "track another buff, in the row" },
+	{ "remove <name or spellID>", "stop tracking a buff" },
 	{ "list", "the buffs being tracked" },
 	{ "scan", "list the buffs on you by name, to find a proc's exact name" },
-	{ "status", "what each tracked buff was last read as" },
+	{ "status", "what each tracked buff is currently using" },
+	{ "probe [proc]", "show how Runeglow tracks a proc right now (Insight by default)" },
 }
 
 local function PrintHelp()
@@ -183,7 +184,7 @@ local function PrintScan()
 		RG.Print("You have no buffs.")
 	else
 		local note = hidden > 0 and (" (%d hidden)"):format(hidden) or ""
-		RG.Print(("%d buff(s) on you%s. Track one with |cffffffff/runeglow add <name>|r:"):format(#list, note))
+		RG.Print(("%d buff(s) on you%s. Track one with |cffffffff/runeglow add <name or spellID>|r:"):format(#list, note))
 		for _, buff in ipairs(list) do
 			RG.Print(("|cffffffff%s|r (spell %s%s)"):format(buff.name, tostring(buff.spellId),
 				buff.duration and (", " .. math.floor(buff.duration + 0.5) .. "s") or ""))
@@ -253,6 +254,10 @@ function RG.HandleSlash(input)
 		PrintList()
 	elseif command == "scan" then
 		PrintScan()
+	elseif command == "probe" then
+		for _, line in ipairs(RG.Probe(rest)) do
+			RG.Print(line)
+		end
 	elseif command == "status" then
 		RG.Print(RG.StatusLine())
 		for context, entry in pairs(RG.errors) do
