@@ -98,6 +98,29 @@ function RG.AuraSecret(spell)
 	return secret
 end
 
+-- True when AuraButton frames deny tainted access (combat or secret auras).
+function RG.AurasRestricted()
+	if InCombatLockdown and InCombatLockdown() then
+		return true
+	end
+	if AskPredicate("HasSecretRestrictions", false) == false then
+		return false
+	end
+	return AskPredicate("ShouldAurasBeSecret", false) == true
+end
+
+-- Base secrecy enum for a spell ID/name, or nil if unavailable.
+function RG.SpellAuraSecrecy(spell)
+	if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy and spell) then
+		return nil
+	end
+	local ok, secrecy = pcall(C_Secrets.GetSpellAuraSecrecy, spell)
+	if not ok then
+		return nil
+	end
+	return secrecy
+end
+
 local function GuardedReadResult(context, secret, ok, ...)
 	if ok then
 		return true, ...
