@@ -1,5 +1,11 @@
 # Runeglow
 
+## 1.2.1
+
+- **Fixed**: Revelation no longer scans nearby spell IDs at login (which could match the hidden enchant driver
+  next to Mage's buff), and `/runeglow probe`, `add`, and `remove` now recognize every Revelation class spell ID
+  directly.
+
 ## 1.2.0
 
 - **Fixed**: Revelation didn't show for Mages and Paladins (and for other classes if Runeglow failed to find
