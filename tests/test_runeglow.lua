@@ -519,10 +519,12 @@ local function RunSuite(runeglowSource)
 				local fakeFrame = {
 					Title = { SetText = function(self, t) self.text = t end },
 					Body = { SetText = function(self, t) self.text = t end },
+					AccentBar = { SetColorTexture = function(self, r, g, b, a) self.colorTexture = { r, g, b, a } end },
 				}
 				env.RuneglowSettingsNoteMixin.Init(fakeFrame, init)
 				assert(fakeFrame.Title.text == init.data.title, "Note mixin did not set Title")
 				assert(fakeFrame.Body.text == init.data.body, "Note mixin did not set Body")
+				assert(fakeFrame.AccentBar.colorTexture ~= nil, "Note mixin did not tint AccentBar with the frame color")
 			elseif init.kind == "colorSwatch" and init.setting.variable == "RUNEGLOW_FRAME_COLOR" then
 				sawColorSwatch = true
 			end
@@ -578,12 +580,22 @@ local function RunSuite(runeglowSource)
 		assert(RG.db.frameColor == "FFFFD100", "/runeglow color preset failed")
 		RG.HandleSlash("color reset")
 		assert(RG.db.frameColor == "FF9E73FF", "/runeglow color reset failed")
+
+		-- Chat output must not contain stray |n (newline) or |r (color end) escapes from literal pipes
+		local before = #env._messages
+		RG.HandleSlash("help")
+		RG.HandleSlash("color")
+		for index = before + 1, #env._messages do
+			local msg = env._messages[index]
+			assert(not msg:find("|n", 1, true), "Chat line has a stray |n escape: " .. msg)
+			assert(not msg:find("|[^cr]"), "Chat line has a stray pipe escape: " .. msg)
+		end
 	end)
 
 	-- 15. Color picker gracefully falls back to a basic color dropdown when ColorSwatch API is absent
 	test("frame_color_falls_back_to_dropdown", function()
 		local env = Mock.NewEnv({ playerClass = "MAGE", enableSettings = true, disableColorSwatch = true })
-		Mock.LoadAddon(env, overrides)
+		local RG = Mock.LoadAddon(env, overrides)
 		env._fireEvent("PLAYER_LOGIN")
 
 		local foundDropdown = false
@@ -593,6 +605,17 @@ local function RunSuite(runeglowSource)
 				local options = init.options()
 				assert(#options >= 6, "Expected basic color presets in fallback dropdown")
 				assert(options[1].value == "FF9E73FF", "First option must be default Runeglow brand violet")
+				local presetCount = #options
+
+				-- A custom hex set from chat gets its own entry so the dropdown can show it
+				RG.HandleSlash("color #123456")
+				options = init.options()
+				assert(#options == presetCount + 1, "Custom color should add one dropdown entry")
+				assert(options[#options].value == "FF123456", "Custom entry should carry the current hex")
+
+				-- A preset adds no extra entry
+				RG.HandleSlash("color gold")
+				assert(#init.options() == presetCount, "Preset color should not add a custom entry")
 			end
 		end
 		assert(foundDropdown, "Frame color should fall back to dropdown when ColorSwatch API is unavailable")

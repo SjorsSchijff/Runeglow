@@ -45,7 +45,7 @@ Track any other buff or debuff with `/runeglow add <name or spellID>`.
 | `/runeglow preview` | Show every icon with a looping timer, for positioning |
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Set the scale of every icon and the row |
-| `/runeglow color <#RRGGBB\|name\|reset>` | Set the icon border color, or reset to default violet |
+| `/runeglow color <#RRGGBB/name/reset>` | Set the icon border color, or reset to default violet |
 | `/runeglow reset` | Put every icon back at its default position |
 | `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
 | `/runeglow list` | The buffs and debuffs being tracked |

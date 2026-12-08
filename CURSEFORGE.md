@@ -27,7 +27,8 @@ Every icon is the aura's own icon from the game. The Mage entries only show up o
 
 - **One icon per proc**, with a big countdown in the middle. It pulses while the proc is up and vanishes when it ends.
 - **Place every icon anywhere.** Turn on *Preview icons*, drag them into place, then lock them.
-- **Or keep them together.** Any proc can join a compact row of smaller icons instead.
+- **Or keep them together.** Set any proc to *Shared row* and it joins a compact row of smaller icons instead.
+- **Your colour.** Pick the border and name colour in the options, or with `/runeglow color`. Runeglow violet by default.
 - **Clean by default.** Just the icon and the countdown; tick *Show proc names* if you want each name above its icon.
 - **Stack counts** shown when a buff has them.
 - **Scale and sizes** adjustable. Changing the scale keeps every icon exactly where you put it.
@@ -37,7 +38,7 @@ Every icon is the aura's own icon from the game. The Mage entries only show up o
 
 ## Setup
 
-Open **Options > AddOns > Runeglow** to choose which procs to track, which get their own icon, sizes and scale, or type `/runeglow`.
+Open **Options > AddOns > Runeglow** to set each proc to *Standalone icon*, *Shared row* or *Off*, pick the frame colour, and adjust sizes and scale, or type `/runeglow`.
 
 ## Commands
 
@@ -47,6 +48,7 @@ Open **Options > AddOns > Runeglow** to choose which procs to track, which get t
 | `/runeglow preview` | Show every icon with a looping timer, for positioning |
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Scale every icon and the row |
+| `/runeglow color <#RRGGBB/name/reset>` | Set the border and name colour (presets: violet, gold, white, red, green, blue, cyan, orange, pink) |
 | `/runeglow reset` | Put every icon back at its default position |
 | `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
 | `/runeglow list` | Show what is being tracked |

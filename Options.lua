@@ -45,6 +45,10 @@ function RuneglowSettingsNoteMixin:Init(initializer)
 	if self.Body then
 		self.Body:SetText(data.body or "")
 	end
+	if self.AccentBar then
+		local r, g, b = RG.GetFrameColor()
+		self.AccentBar:SetColorTexture(r, g, b, 0.95)
+	end
 end
 
 function RuneglowSettingsNoteMixin:NarrationGetName()
@@ -109,6 +113,12 @@ local function Slider(variable, name, tooltip, default, minimum, maximum, step, 
 	end
 end
 
+-- Must match the paths Dropdown() can actually build, or a caller that picked
+-- a dropdown over a fallback control ends up with no control at all.
+local function CanCreateDropdown()
+	return (Settings.CreateDropdownInitializer and Settings.RegisterInitializer) or Settings.CreateDropdown
+end
+
 local function Dropdown(variable, name, tooltip, default, optionsFunc, get, set)
 	local setting = Proxy(variable, Settings.VarType.String, name, default, get, set)
 	if Settings.CreateDropdownInitializer and Settings.RegisterInitializer then
@@ -125,11 +135,20 @@ local function ColorSwatch(variable, name, tooltip, default, get, set)
 	elseif Settings.CreateColorSwatch then
 		local setting = Proxy(variable, Settings.VarType.String, name, default, get, set)
 		Settings.CreateColorSwatch(category, setting, tooltip)
-	elseif Settings.CreateControlTextContainer then
+	elseif Settings.CreateControlTextContainer and CanCreateDropdown() then
 		Dropdown(variable, name, tooltip, default, function()
 			local container = Settings.CreateControlTextContainer()
+			local current = get()
+			local currentIsPreset = false
 			for _, preset in ipairs(COLOR_PRESETS) do
 				container:Add(preset.value, preset.label)
+				if preset.value == current then
+					currentIsPreset = true
+				end
+			end
+			-- A hex set with /runeglow color has no preset; list it so the dropdown can show it.
+			if current and not currentIsPreset then
+				container:Add(current, ("Custom (#%s)"):format(current:sub(3, 8)))
 			end
 			return container:GetData()
 		end, get, set)
@@ -192,8 +211,7 @@ local function BuildPanel()
 
 	Header("Built-in procs & debuffs",
 		"Choose how each built-in proc or debuff is shown: Standalone icon (large, individually movable), Shared row (compact horizontal bar), or Off.")
-	local useDropdown = Settings.CreateControlTextContainer
-		and (Settings.CreateDropdownInitializer or Settings.CreateDropdown)
+	local useDropdown = Settings.CreateControlTextContainer and CanCreateDropdown()
 	for _, known in ipairs(RG.KNOWN) do
 		if RG.IsApplicableToPlayer(known) then
 			if useDropdown then
@@ -303,7 +321,7 @@ local COMMANDS = {
 	{ "lock", "stop the icons from being dragged" },
 	{ "unlock", "let the icons be dragged" },
 	{ "scale <0.5-2.0>", "set the scale of every icon and the row" },
-	{ "color <#RRGGBB|name|reset>", "set the icon border color, or reset to default violet" },
+	{ "color <#RRGGBB/name/reset>", "set the icon border color, or reset to default violet" },
 	{ "reset", "put every icon back at its default position" },
 	{ "add <name or spellID>", "track another buff or debuff, in the row" },
 	{ "remove <name or spellID>", "stop tracking a buff or debuff" },
@@ -325,7 +343,7 @@ local function HandleColorCommand(rest)
 		for _, preset in ipairs(COLOR_PRESETS) do
 			presetNames[#presetNames + 1] = preset.name
 		end
-		RG.Print(("Current frame color: %s. Use |cffffffff/runeglow color <#RRGGBB|reset>|r or a preset (%s).")
+		RG.Print(("Current frame color: %s. Use |cffffffff/runeglow color <#RRGGBB/reset>|r or a preset (%s).")
 			:format(FormatColorSwatchText(RG.db.frameColor), table.concat(presetNames, ", ")))
 		return
 	end
