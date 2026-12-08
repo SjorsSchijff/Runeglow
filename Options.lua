@@ -205,7 +205,10 @@ local function PrintList()
 		end
 	end
 	for _, name in ipairs(RG.db.extra) do
-		names[#names + 1] = name .. " (row)"
+		-- Covered by the built-in entry of the same name, listed above.
+		if not RG.IsKnownName(name) then
+			names[#names + 1] = name .. " (row)"
+		end
 	end
 	RG.Print("Tracking: " .. (#names > 0 and table.concat(names, ", ") or "nothing"))
 end

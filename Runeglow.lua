@@ -259,7 +259,7 @@ local discoveredVariants = {}
 --   { name, key (nil for extra), fallbackIcon, spellID, filter,
 --     showSingleStack, castTrack, secretQuery, spellIDSet, hasSpellIDs,
 --     handledByContainer, state = "active" | "absent" | "unknown",
---     icon, expiration, applications, readable, lastCastTime }
+--     icon, expiration, applications, readable, lastCastTime, lastAuraGainTime }
 local entries = {}
 local entryByKey = {}
 
@@ -325,9 +325,10 @@ local function RecordResolvedID(name, spellID, isHarmful)
 		if type(RG.db.resolvedFilters) ~= "table" then
 			RG.db.resolvedFilters = {}
 		end
-		local filter = isHarmful and "HARMFUL" or "HELPFUL"
-		if RG.db.resolvedFilters[key] ~= filter then
-			RG.db.resolvedFilters[key] = filter
+		-- The first kind seen wins: a name that is both a buff and a debuff would
+		-- otherwise flip on every scan and rebuild the containers each UNIT_AURA.
+		if RG.db.resolvedFilters[key] == nil then
+			RG.db.resolvedFilters[key] = isHarmful and "HARMFUL" or "HELPFUL"
 			changed = true
 		end
 	end
@@ -377,7 +378,9 @@ local function CollectSpellIDsForKnown(known)
 			set[id] = true
 		end
 	end
-	local resolved = RG.db and RG.db.resolvedIDs and RG.db.resolvedIDs[known.name:lower()]
+	-- Learned IDs are keyed by name, and class entries share names with other
+	-- classes' auras (a Shaman's "Clearcasting"), so those keep only their own IDs.
+	local resolved = not known.class and RG.db and RG.db.resolvedIDs and RG.db.resolvedIDs[known.name:lower()]
 	if type(resolved) == "table" then
 		for id, enabled in pairs(resolved) do
 			if enabled and type(id) == "number" and id > 0 then
@@ -422,42 +425,63 @@ end
 -- Configuration
 --------------------------------------------------------------------------------
 
+local function KnownHasSpellID(known, spellID)
+	if known.spellID == spellID then
+		return true
+	end
+	if known.seedSpellIDs then
+		for _, id in ipairs(known.seedSpellIDs) do
+			if id == spellID then
+				return true
+			end
+		end
+	end
+	if known.castTrack and known.castTrack.spellIDs then
+		for _, id in ipairs(known.castTrack.spellIDs) do
+			if id == spellID then
+				return true
+			end
+		end
+	end
+	local variants = discoveredVariants[known.key]
+	return variants ~= nil and variants[spellID] == true
+end
+
 -- Whether query matches one of KNOWN by key, aura name, alias, aura spell ID, or cast spell ID.
-local function FindKnown(query)
+-- With applicableOnly, class-specific entries for other classes are skipped, so
+-- e.g. a Shaman's "Clearcasting" is not taken for the Mage entry.
+local function FindKnown(query, applicableOnly)
 	local spellID = ParseSpellID(query)
-	if spellID then
-		for _, known in ipairs(KNOWN) do
-			if known.spellID == spellID then
-				return known
-			end
-			if known.seedSpellIDs then
-				for _, id in ipairs(known.seedSpellIDs) do
-					if id == spellID then
-						return known
-					end
-				end
-			end
-			if known.castTrack and known.castTrack.spellIDs then
-				for _, id in ipairs(known.castTrack.spellIDs) do
-					if id == spellID then
-						return known
-					end
-				end
-			end
-			local variants = discoveredVariants[known.key]
-			if variants and variants[spellID] then
+	local lowered = tostring(query or ""):lower()
+	for _, known in ipairs(KNOWN) do
+		if not applicableOnly or RG.IsApplicableToPlayer(known) then
+			if spellID and KnownHasSpellID(known, spellID) then
 				return known
 			end
 		end
 	end
-	local lowered = tostring(query or ""):lower()
 	for _, known in ipairs(KNOWN) do
-		if known.key:lower() == lowered or known.name:lower() == lowered
-			or (known.alias and known.alias:lower() == lowered) then
-			return known
+		if not applicableOnly or RG.IsApplicableToPlayer(known) then
+			if known.key:lower() == lowered or known.name:lower() == lowered
+				or (known.alias and known.alias:lower() == lowered) then
+				return known
+			end
 		end
 	end
 end
+
+-- Whether name is the aura name of a KNOWN entry active for this character;
+-- such an entry already covers an extra of the same name.
+local function IsKnownName(name)
+	local lowered = tostring(name or ""):lower()
+	for _, known in ipairs(KNOWN) do
+		if known.name:lower() == lowered and RG.IsApplicableToPlayer(known) then
+			return true
+		end
+	end
+	return false
+end
+RG.IsKnownName = IsKnownName
 
 -- Adds an extra buff name or spell ID. Returns true (and known key if built-in),
 -- or false and a reason.
@@ -466,7 +490,7 @@ function RG.AddExtra(input)
 	if input == "" then
 		return false, "no name or spell ID given"
 	end
-	local known = FindKnown(input)
+	local known = FindKnown(input, true)
 	if known then
 		RG.db.tracked[known.key] = true
 		return true, known.key
@@ -478,7 +502,7 @@ function RG.AddExtra(input)
 		local info = SafeSpellInfo(spellID)
 		name = (info and info.name) or ("spell:" .. spellID)
 		-- Check again in case the resolved name matches a built-in proc (e.g. a Revelation variant).
-		local byResolvedName = FindKnown(name)
+		local byResolvedName = FindKnown(name, true)
 		if byResolvedName then
 			RecordResolvedID(byResolvedName.name, spellID)
 			RG.db.tracked[byResolvedName.key] = true
@@ -506,9 +530,16 @@ end
 
 function RG.RemoveExtra(input)
 	input = Trim(input or "")
-	local known = FindKnown(input)
+	local known = FindKnown(input, true)
 	if known then
 		RG.db.tracked[known.key] = false
+		-- Also drop a same-named extra added before this entry was built in.
+		local lowered = known.name:lower()
+		for index = #RG.db.extra, 1, -1 do
+			if RG.db.extra[index]:lower() == lowered then
+				table.remove(RG.db.extra, index)
+			end
+		end
 		return true, known.key
 	end
 	local spellID = ParseSpellID(input)
@@ -568,15 +599,17 @@ end
 -- Rebuilt on every Apply, carrying over what each name was last read as.
 local function BuildEntries()
 	local cfg = RG.db
+	-- Keyed by KNOWN key, or by name for extras, so an extra never shares a
+	-- table with a built-in entry of the same name.
 	local previous = {}
 	for _, entry in ipairs(entries) do
-		previous[entry.name] = entry
+		previous[entry.key or ("extra:" .. entry.name)] = entry
 	end
 
 	entries = {}
 	entryByKey = {}
 	local function add(name, icon, key, spellID, predicateID, spellIDSet, filter, showSingleStack, castTrack)
-		local entry = previous[name] or { name = name, state = "unknown" }
+		local entry = previous[key or ("extra:" .. name)] or { name = name, state = "unknown" }
 		entry.fallbackIcon = icon
 		entry.key = key
 		entry.spellID = spellID
@@ -600,7 +633,7 @@ local function BuildEntries()
 				CollectSpellIDsForKnown(known), known.filter or "HELPFUL", known.showSingleStack, known.castTrack)
 		end
 	end
-	for _, name in ipairs(cfg.extra) do
+	local function AddExtraEntry(name)
 		local idSet = CollectSpellIDsForExtra(name)
 		local icon = EXTRA_ICON
 		local firstID = next(idSet)
@@ -612,6 +645,13 @@ local function BuildEntries()
 		end
 		local filter = cfg.resolvedFilters and cfg.resolvedFilters[name:lower()] or nil
 		add(name, icon, nil, firstID, nil, idSet, filter, false, nil)
+	end
+	for _, name in ipairs(cfg.extra) do
+		-- An extra added before a built-in entry of the same name existed (a Mage's
+		-- "Clearcasting") is covered by that entry; RemoveExtra cleans it up.
+		if not IsKnownName(name) then
+			AddExtraEntry(name)
+		end
 	end
 end
 
@@ -680,13 +720,21 @@ local function ReadEntry(entry, now)
 	if not ok then
 		-- Unknown: a proc or cast-tracked debuff already on display runs out on its timer.
 		if entry.state == "active" and entry.expiration and entry.expiration <= now then
-			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
+			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime, entry.lastAuraGainTime = "absent", nil, nil, nil, nil, nil
 		elseif entry.state ~= "active" then
 			entry.state = "unknown"
 		end
 		return
 	end
 	if present then
+		-- Remember when a read showed a new stack, so a UNIT_SPELLCAST_SUCCEEDED
+		-- that arrives after this UNIT_AURA does not count the same cast again.
+		if entry.castTrack then
+			local before = entry.state == "active" and (entry.applications or 1) or 0
+			if (applications or 1) > before then
+				entry.lastAuraGainTime = now
+			end
+		end
 		entry.state, entry.icon, entry.expiration, entry.applications = "active", icon, expiration, applications
 		entry.lastCastTime = nil
 		if spellId then
@@ -700,7 +748,7 @@ local function ReadEntry(entry, now)
 			and entry.expiration and entry.expiration > now then
 			return
 		end
-		entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
+		entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime, entry.lastAuraGainTime = "absent", nil, nil, nil, nil, nil
 	end
 end
 
@@ -761,14 +809,19 @@ local function LearnAuraSpellIDs(scannedList)
 			watched[known.name:lower()] = known.name
 		end
 	end
+	-- Extras added by an ID whose name did not resolve ("spell:<id>") only match by ID.
+	local watchedIDs = {}
 	for _, name in ipairs(RG.db.extra) do
 		watched[name:lower()] = name
+		for id in pairs(CollectSpellIDsForExtra(name)) do
+			watchedIDs[id] = name
+		end
 	end
 
 	local learned = false
 	for _, aura in ipairs(list) do
 		if aura.name and aura.spellId then
-			local targetName = watched[aura.name:lower()]
+			local targetName = watched[aura.name:lower()] or watchedIDs[aura.spellId]
 			if targetName and RecordResolvedID(targetName, aura.spellId, aura.isHarmful) then
 				learned = true
 			end
@@ -1191,15 +1244,18 @@ local function GetFallbackRowIcon(index)
 	return icon
 end
 
-local function LayoutFallbackRow(shown)
+-- belowSecureRow puts the icons on a second line under the secure row group,
+-- whose icons start at the same TOPLEFT and cannot be counted while secret.
+local function LayoutFallbackRow(shown, belowSecureRow)
 	local cfg = RG.db
 	local now = GetTime()
+	local y = belowSecureRow and -(cfg.iconSize + GAP) or 0
 	for index, entry in ipairs(shown) do
 		local icon = GetFallbackRowIcon(index)
 		icon:SetSize(cfg.iconSize, cfg.iconSize)
 		StyleRowVisual(icon.visual, cfg.fontSize)
 		icon:ClearAllPoints()
-		icon:SetPoint("TOPLEFT", rowAnchor, "TOPLEFT", (index - 1) * (cfg.iconSize + GAP), 0)
+		icon:SetPoint("TOPLEFT", rowAnchor, "TOPLEFT", (index - 1) * (cfg.iconSize + GAP), y)
 		icon.visual.icon:SetTexture(entry.icon or entry.fallbackIcon)
 		icon.visual.count:SetText(entry.applications and tostring(entry.applications) or "")
 		icon.entry = entry
@@ -1212,6 +1268,7 @@ local function LayoutFallbackRow(shown)
 	end
 
 	local slots = math.max(#shown, 1)
+	-- Height stays one icon: the anchor is centred, so growing it would move the secure row.
 	rowAnchor:SetSize(slots * cfg.iconSize + (slots - 1) * GAP, cfg.iconSize)
 	rowAnchor:EnableMouse(not cfg.locked and #shown > 0)
 end
@@ -1331,7 +1388,7 @@ local function Redraw()
 			end
 		end
 	end
-	LayoutFallbackRow(shown)
+	LayoutFallbackRow(shown, useSecureContainer and (lastHasRowHelpful or lastHasRowHarmful))
 	ShowAlertVisuals(byKey)
 end
 
@@ -1405,7 +1462,10 @@ local function OnSpellCastSucceeded(unit, _, spellID)
 		local entry = entryByKey[known.key]
 		if entry and not entry.handledByContainer then
 			local ct = known.castTrack
-			if entry.state == "active" and entry.expiration and entry.expiration > now then
+			if entry.lastAuraGainTime and (now - entry.lastAuraGainTime) < CAST_SYNC_GRACE then
+				-- An aura read already showed this cast's stack (UNIT_AURA came first).
+				entry.lastAuraGainTime = nil
+			elseif entry.state == "active" and entry.expiration and entry.expiration > now then
 				local stacks = (entry.applications or 1) + 1
 				if ct.maxStacks and stacks > ct.maxStacks then
 					stacks = ct.maxStacks
@@ -1436,7 +1496,7 @@ local function OnPlayerDead()
 	local cleared = false
 	for _, entry in ipairs(entries) do
 		if entry.castTrack and entry.state == "active" then
-			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
+			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime, entry.lastAuraGainTime = "absent", nil, nil, nil, nil, nil
 			cleared = true
 		end
 	end

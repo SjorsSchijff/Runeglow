@@ -340,6 +340,155 @@ local function RunSuite(runeglowSource)
 		assert(sawBuff and sawDebuff, "Scan must return both HELPFUL buffs and HARMFUL debuffs")
 	end)
 
+	-- 8. A "Clearcasting" extra added before the built-in entry existed must not take it over
+	test("legacy_extra_does_not_hijack_builtin_entry", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", db = { extra = { "Clearcasting", "Arcane Blast" } } })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+		RG.Apply()
+
+		local count = 0
+		for _, entry in ipairs(RG.GetEntries()) do
+			if entry.name == "Clearcasting" then
+				count = count + 1
+				assert(entry.key == "clearcasting", "Clearcasting entry lost its key to the legacy extra")
+			end
+			assert(entry.name ~= "Arcane Blast" or entry.key == "arcaneBlast", "Arcane Blast entry lost its key")
+		end
+		assert(count == 1, "Expected one Clearcasting entry, got " .. count)
+		local sc = env._namedFrames.Runeglow_SlotContainer
+		assert(sc.slots.clearcasting.enabled == true, "Clearcasting own icon must stay enabled")
+
+		assert(RG.RemoveExtra("Clearcasting"), "Remove should succeed")
+		for _, name in ipairs(RG.db.extra) do
+			assert(name ~= "Clearcasting", "Remove must also drop the legacy Clearcasting extra")
+		end
+	end)
+
+	-- 9. Other classes add their own Clearcasting as an extra, without touching the Mage entry
+	test("non_mage_clearcasting_is_an_extra", function()
+		local spellInfo = { [16246] = { name = "Clearcasting", spellID = 16246, iconID = 136170 } }
+		local env = Mock.NewEnv({ playerClass = "SHAMAN", spellInfo = spellInfo })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+
+		local ok, key = RG.AddExtra("16246")
+		assert(ok and key == nil, "Shaman Clearcasting must be added as an extra, not the Mage entry")
+		local found = false
+		for _, name in ipairs(RG.db.extra) do
+			found = found or name == "Clearcasting"
+		end
+		assert(found, "Clearcasting extra missing")
+		RG.Apply()
+		local shown = false
+		for _, entry in ipairs(RG.GetEntries()) do
+			if entry.name == "Clearcasting" then
+				shown = entry.key == nil and entry.spellIDSet[16246] == true
+			end
+		end
+		assert(shown, "Shaman Clearcasting extra must be tracked with 16246")
+
+		-- The same account on a Mage keeps the Mage slot to the locked IDs only.
+		local mageEnv = Mock.NewEnv({ playerClass = "MAGE", spellInfo = spellInfo, db = RG.db })
+		Mock.LoadAddon(mageEnv, overrides)
+		mageEnv._fireEvent("PLAYER_LOGIN")
+		local sc = mageEnv._namedFrames.Runeglow_SlotContainer
+		AssertSetEqual(sc.slots.clearcasting.candidateFilters.includeSpellIDs, LOCK.clearcasting.auraIDs, "mage slot:clearcasting")
+	end)
+
+	-- 10. Fallback row icons (cast-tracked Arcane Blast) sit below the secure row, not on top of it
+	test("fallback_row_does_not_overlap_secure_row", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", startTime = 100 })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+		RG.db.alerts.clearcasting.separate = false
+		RG.db.alerts.arcaneBlast.separate = false
+		RG.Apply()
+
+		env._setCombat(true)
+		env._fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 400574)
+		local row = env._namedFrames.Runeglow_Row
+		local icon = row.icons[1]
+		assert(icon and icon:IsShown(), "Arcane Blast should show in the fallback row")
+		local y = icon.points[1][5]
+		assert(y < 0, "Fallback row icon must sit below the secure row, got y = " .. tostring(y))
+	end)
+
+	-- 11. Out of combat, a cast whose UNIT_AURA arrived first is not counted twice
+	test("arcane_blast_ooc_cast_not_double_counted", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", startTime = 100 })
+		Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+		local anchor = env._namedFrames.Runeglow_ArcaneBlast
+		local function debuff(stacks, expires)
+			env._setAuras({ {
+				name = "Arcane Blast", spellId = 400573, duration = 18, expirationTime = expires,
+				applications = stacks, icon = 135735, isHarmful = true,
+			} })
+		end
+
+		-- UNIT_AURA first, then the cast event
+		debuff(1, 118)
+		env._fireEvent("UNIT_AURA", "player")
+		env._fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 400574)
+		assert(anchor.visual.count:GetText() == "1", "Aura-first order double counted: " .. anchor.visual.count:GetText())
+
+		-- Cast event first, then UNIT_AURA
+		env._setTime(103)
+		env._fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c2", 1239696)
+		assert(anchor.visual.count:GetText() == "2", "Cast-first order should count the cast")
+		debuff(2, 118)
+		env._fireEvent("UNIT_AURA", "player")
+		assert(anchor.visual.count:GetText() == "2", "UNIT_AURA should confirm 2 stacks")
+
+		-- Fresh cast before the aura lands: the grace window keeps it up
+		env._setTime(120)
+		env._setAuras({})
+		env._fireEvent("UNIT_AURA", "player")
+		assert(not anchor.visual:IsShown(), "Arcane Blast should be gone")
+		env._fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c3", 400574)
+		env._setTime(120.2)
+		env._fireEvent("UNIT_AURA", "player")
+		assert(anchor.visual:IsShown(), "Grace window should keep a just-cast Arcane Blast up")
+	end)
+
+	-- 12. A debuff extra added by an unresolved spell ID learns it is HARMFUL
+	test("id_only_debuff_extra_learns_filter", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE" })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+		assert(RG.AddExtra("555"), "Add by ID should succeed")
+		RG.Apply()
+
+		env._setAuras({ { name = "Some Debuff", spellId = 555, duration = 10, expirationTime = 1010, isHarmful = true } })
+		env._fireEvent("UNIT_AURA", "player")
+		assert(RG.db.resolvedFilters["spell:555"] == "HARMFUL", "ID-only extra should learn HARMFUL")
+		for _, entry in ipairs(RG.GetEntries()) do
+			if entry.name == "spell:555" then
+				assert(not entry.handledByContainer, "Debuff extra must not sit in the HELPFUL secure row")
+				assert(entry.state == "active", "Debuff extra should read as active")
+			end
+		end
+	end)
+
+	-- 13. A name that is both a buff and a debuff keeps the first kind seen
+	test("resolved_filter_does_not_flip", function()
+		local env = Mock.NewEnv({
+			playerClass = "MAGE",
+			auras = {
+				{ name = "Foo", spellId = 901, duration = 10, isHarmful = false },
+				{ name = "Foo", spellId = 902, duration = 10, isHarmful = true },
+			},
+		})
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+		RG.AddExtra("Foo")
+		RG.Apply()
+		env._fireEvent("UNIT_AURA", "player")
+		env._fireEvent("UNIT_AURA", "player")
+		assert(RG.db.resolvedFilters.foo == "HELPFUL", "Filter flipped to " .. tostring(RG.db.resolvedFilters.foo))
+	end)
+
 	return passed
 end
 
