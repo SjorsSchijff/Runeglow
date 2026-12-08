@@ -16,11 +16,14 @@ Made for **World of Warcraft: Forever**.
 | **Chthonic Power** | Frozen Heart of the Mountain (trinket) | Up to +29 Frost and Shadow spell damage, doubled in snowy areas |
 | **Eternal Power** | Dormant Heart of the Mountain (trinket) | Up to +40 healing and +13 damage |
 | **Holy Strength** | Crusader | +100 Strength for 15 seconds |
+| **Clearcasting** | Arcane Concentration (Mage) | Your next damage spell costs 0 mana (15 sec) |
+| **Arcane Blast** | Mage self-debuff | Stacks up to 4 times for 18 sec (+12% Intellect as spell damage and +100% Arcane Blast mana cost per stack) |
 
-Every icon is the buff's own icon from the game. **Recovery** (weapon enchant) is in the options too, but
-it is an instant heal that leaves no buff, so it is off by default and has nothing to show.
+Every icon is the aura's own icon from the game. Mage-only entries only appear in Options and Preview when
+logged in on a Mage. **Recovery** (weapon enchant) is in the options too, but it is an instant heal that
+leaves no buff, so it is off by default and has nothing to show.
 
-Track any other buff with `/runeglow add <buff name>`.
+Track any other buff or debuff with `/runeglow add <name or spellID>`.
 
 ## Features
 

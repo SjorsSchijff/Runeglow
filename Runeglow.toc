@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Runeglow
-## Notes: A glowing, movable icon with a countdown for every enchant and trinket proc on you: Revelation, Insight, Recovery, the Heart of the Mountain trinkets and Crusader.
+## Notes: A glowing, movable icon with a countdown for enchant, trinket and class procs plus tracked debuffs: Revelation, Insight, Recovery, the Heart of the Mountain trinkets, Crusader, Mage Clearcasting and Arcane Blast.
 ## Author: Sjors
 ## Version: @project-version@
 ## SavedVariables: RuneglowDB
