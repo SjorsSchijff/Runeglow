@@ -1,6 +1,6 @@
 # Runeglow
 
-## Unreleased
+## 1.4.0
 
 - **Simpler options**: each built-in proc has one setting, *Standalone icon*, *Shared row* or *Off*,
   instead of separate track and "Own icon" checkboxes. Sections are renamed to match, and every

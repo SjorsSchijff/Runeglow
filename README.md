@@ -6,7 +6,7 @@ already are.
 
 Made for **World of Warcraft: Forever**.
 
-## What's new
+## What's new in 1.4.0
 
 - **One setting per proc.** Each built-in proc or debuff now has a single dropdown: **Standalone icon**
   (its own large, movable icon), **Shared row** (a small icon in the row) or **Off**. It replaces the

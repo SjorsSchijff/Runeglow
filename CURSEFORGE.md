@@ -8,7 +8,7 @@ A glowing countdown icon for every enchant and trinket proc in WoW Forever: Reve
 
 Made for **World of Warcraft: Forever**.
 
-## What's new
+## What's new in 1.4.0
 
 - **One setting per proc.** Each proc now has a single choice: *Standalone icon*, *Shared row* or *Off*. No more separate "Own icon" checkboxes, and your existing choices carry over.
 - **Pick your colour.** Recolour the border and proc names with the *Frame color* swatch in the options, or type `/runeglow color gold` (or any `#RRGGBB` hex code). `/runeglow color reset` brings back Runeglow violet.
