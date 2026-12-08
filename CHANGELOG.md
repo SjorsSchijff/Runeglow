@@ -1,5 +1,21 @@
 # Runeglow
 
+## 1.3.0
+
+- **Mage Clearcasting**: Arcane Concentration's Clearcasting gets its own icon with a countdown, in and
+  out of combat.
+- **Mage Arcane Blast**: the Arcane Blast self-debuff shows its stacks (up to 4) and the time left of its
+  18-second window. The game hides debuffs from addons in combat, so Runeglow follows your Arcane Blast
+  casts there and corrects the stacks and timer from the real debuff whenever it can read it.
+- Mage-only entries only appear in the options, preview and `/runeglow list` when you are on a Mage.
+- `/runeglow add` and `remove` work for **debuffs** too, and `/runeglow scan` lists your debuffs.
+- **Fixed**: a Clearcasting or Arcane Blast you added yourself before this version no longer gets in the
+  way of the new built-in icon; `/runeglow remove` cleans it up.
+- **Fixed**: Druids, Shamans and other classes can add their own Clearcasting again instead of it being
+  taken for the Mage one.
+- **Fixed**: icons Runeglow draws itself in the row (such as Arcane Blast) no longer sit on top of the
+  other row icons; they go on a line below.
+
 ## 1.2.1
 
 - **Fixed**: Revelation no longer scans nearby spell IDs at login (which could match the hidden enchant driver

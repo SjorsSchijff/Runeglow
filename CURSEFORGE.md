@@ -1,5 +1,5 @@
 <!-- The CurseForge project page. Summary (one line):
-A glowing countdown icon for every enchant and trinket proc in WoW Forever: Revelation, Insight, Crusader and the Heart of the Mountain trinkets, each placed wherever you want.
+A glowing countdown icon for every enchant and trinket proc in WoW Forever: Revelation, Insight, Crusader, the Heart of the Mountain trinkets and Mage Clearcasting & Arcane Blast, each placed wherever you want.
 -->
 
 # Runeglow
@@ -18,8 +18,10 @@ Made for **World of Warcraft: Forever**.
 | **Molten Fury** | Molten Heart of the Mountain | +55 attack power, doubled in volcanic areas |
 | **Chthonic Power** | Frozen Heart of the Mountain | Up to +29 Frost and Shadow spell damage, doubled in snowy areas |
 | **Eternal Power** | Dormant Heart of the Mountain | Up to +40 healing and +13 damage |
+| **Clearcasting** | Arcane Concentration (Mage) | Your next damage spell costs no mana (15 sec) |
+| **Arcane Blast** | Arcane Blast (Mage self-debuff) | Up to 4 stacks for 18 sec, shown with its stack count |
 
-Every icon is the buff's own icon from the game. Want something else? `/runeglow add <buff name>` tracks any buff.
+Every icon is the aura's own icon from the game. The Mage entries only show up on a Mage. Want something else? `/runeglow add <name or spell ID>` tracks any buff or debuff.
 
 ## Features
 
@@ -46,9 +48,9 @@ Open **Options > AddOns > Runeglow** to choose which procs to track, which get t
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Scale every icon and the row |
 | `/runeglow reset` | Put every icon back at its default position |
-| `/runeglow add <name>` / `remove <name>` | Track another buff, or stop tracking one |
+| `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
 | `/runeglow list` | Show what is being tracked |
-| `/runeglow scan` | List the buffs on you by name (handy for `add`) |
+| `/runeglow scan` | List the buffs and debuffs on you by name and spell ID (handy for `add`) |
 | `/runeglow status` | What each tracked buff was last seen as |
 
 `/rglow` works as a shorter alias.
@@ -57,6 +59,7 @@ Open **Options > AddOns > Runeglow** to choose which procs to track, which get t
 
 - **Recovery** (Enchant Weapon - Recovery) is an instant heal and leaves no buff, so there is nothing to show. It is listed in the options but off by default.
 - Buffs you add yourself are matched by name; use `/runeglow scan` while one is active to get the exact name.
+- The game hides debuffs from addons in combat. Arcane Blast is followed through your casts there; other debuffs you add keep their last known timer until combat ends.
 
 ## Feedback
 
