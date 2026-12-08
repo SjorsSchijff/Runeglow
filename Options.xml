@@ -1,0 +1,64 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\Blizzard_SharedXML\UI.xsd">
+	<Frame name="RuneglowSettingsNoteTemplate" mixin="RuneglowSettingsNoteMixin" virtual="true">
+		<Size y="108"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="Background">
+					<Anchors>
+						<Anchor point="TOPLEFT" x="7" y="-2"/>
+						<Anchor point="BOTTOMRIGHT" x="-16" y="2"/>
+					</Anchors>
+					<Color r="0.07" g="0.06" b="0.11" a="0.72"/>
+				</Texture>
+			</Layer>
+			<Layer level="BORDER">
+				<Texture parentKey="AccentBar">
+					<Size x="3"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Background" relativePoint="TOPLEFT"/>
+						<Anchor point="BOTTOMLEFT" relativeKey="$parent.Background" relativePoint="BOTTOMLEFT"/>
+					</Anchors>
+					<Color r="0.62" g="0.45" b="1" a="0.95"/>
+				</Texture>
+				<Texture parentKey="TopEdge">
+					<Size y="1"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Background" relativePoint="TOPLEFT"/>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.Background" relativePoint="TOPRIGHT"/>
+					</Anchors>
+					<Color r="1" g="1" b="1" a="0.1"/>
+				</Texture>
+				<Texture parentKey="BottomEdge">
+					<Size y="1"/>
+					<Anchors>
+						<Anchor point="BOTTOMLEFT" relativeKey="$parent.Background" relativePoint="BOTTOMLEFT"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Background" relativePoint="BOTTOMRIGHT"/>
+					</Anchors>
+					<Color r="1" g="1" b="1" a="0.1"/>
+				</Texture>
+				<Texture parentKey="RightEdge">
+					<Size x="1"/>
+					<Anchors>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.Background" relativePoint="TOPRIGHT"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Background" relativePoint="BOTTOMRIGHT"/>
+					</Anchors>
+					<Color r="1" g="1" b="1" a="0.1"/>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Title" inherits="GameFontNormal" justifyH="LEFT" justifyV="TOP">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Background" relativePoint="TOPLEFT" x="14" y="-10"/>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.Background" relativePoint="TOPRIGHT" x="-12" y="-10"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Body" inherits="GameFontHighlightSmall" justifyH="LEFT" justifyV="TOP" wordwrap="true" spacing="3">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Title" relativePoint="BOTTOMLEFT" x="0" y="-6"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Background" relativePoint="BOTTOMRIGHT" x="-12" y="10"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
+</Ui>

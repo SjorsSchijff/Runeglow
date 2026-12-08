@@ -6,6 +6,63 @@ local _, RG = ...
 local category
 local layout
 
+local COLOR_PRESETS = {
+	{ value = "FF9E73FF", label = "Runeglow Violet (default)", name = "violet" },
+	{ value = "FFFFD100", label = "Gold", name = "gold" },
+	{ value = "FFFFFFFF", label = "White", name = "white" },
+	{ value = "FFFF4D4D", label = "Red", name = "red" },
+	{ value = "FF40E068", label = "Green", name = "green" },
+	{ value = "FF4DA6FF", label = "Blue", name = "blue" },
+	{ value = "FF40E8E8", label = "Cyan", name = "cyan" },
+	{ value = "FFFF9440", label = "Orange", name = "orange" },
+	{ value = "FFFF66C4", label = "Pink", name = "pink" },
+}
+
+local COLOR_PRESET_BY_NAME = {}
+for _, preset in ipairs(COLOR_PRESETS) do
+	COLOR_PRESET_BY_NAME[preset.name] = preset.value
+end
+
+local CUSTOM_SPELLS_NOTE_TITLE = "Tracking custom buffs & debuffs"
+local CUSTOM_SPELLS_NOTE_BODY = table.concat({
+	"Custom spells appear in the shared row. Use chat commands (or |cffffffff/rglow|r):",
+	"|cffffffff/runeglow add <name or spellID>|r - track another buff or debuff",
+	"|cffffffff/runeglow remove <name or spellID>|r - stop tracking it (|cffffffff/runeglow list|r to view)",
+	"|cffffffff/runeglow scan|r - list active buffs & debuffs on you with exact names and spell IDs",
+}, "\n")
+
+--------------------------------------------------------------------------------
+-- Note banner mixin (used by RuneglowSettingsNoteTemplate in Options.xml)
+--------------------------------------------------------------------------------
+
+RuneglowSettingsNoteMixin = {}
+
+function RuneglowSettingsNoteMixin:Init(initializer)
+	local data = initializer and initializer.GetData and initializer:GetData() or {}
+	if self.Title then
+		self.Title:SetText(data.title or "")
+	end
+	if self.Body then
+		self.Body:SetText(data.body or "")
+	end
+	if self.AccentBar then
+		local r, g, b = RG.GetFrameColor()
+		self.AccentBar:SetColorTexture(r, g, b, 0.95)
+	end
+end
+
+function RuneglowSettingsNoteMixin:NarrationGetName()
+	return self.Title and self.Title:GetText() or ""
+end
+
+function RuneglowSettingsNoteMixin:NarrationGetDescription()
+	return self.Body and self.Body:GetText() or ""
+end
+
+function RuneglowSettingsNoteMixin:NarrationGetIndexInfo()
+	return nil
+end
+
 --------------------------------------------------------------------------------
 -- Options panel
 --------------------------------------------------------------------------------
@@ -56,8 +113,59 @@ local function Slider(variable, name, tooltip, default, minimum, maximum, step, 
 	end
 end
 
+-- Must match the paths Dropdown() can actually build, or a caller that picked
+-- a dropdown over a fallback control ends up with no control at all.
+local function CanCreateDropdown()
+	return (Settings.CreateDropdownInitializer and Settings.RegisterInitializer) or Settings.CreateDropdown
+end
+
+local function Dropdown(variable, name, tooltip, default, optionsFunc, get, set)
+	local setting = Proxy(variable, Settings.VarType.String, name, default, get, set)
+	if Settings.CreateDropdownInitializer and Settings.RegisterInitializer then
+		AddInitializer(Settings.CreateDropdownInitializer(setting, optionsFunc, tooltip))
+	elseif Settings.CreateDropdown then
+		Settings.CreateDropdown(category, setting, optionsFunc, tooltip)
+	end
+end
+
+local function ColorSwatch(variable, name, tooltip, default, get, set)
+	if Settings.CreateColorSwatchInitializer and Settings.RegisterInitializer then
+		local setting = Proxy(variable, Settings.VarType.String, name, default, get, set)
+		AddInitializer(Settings.CreateColorSwatchInitializer(setting, nil, tooltip))
+	elseif Settings.CreateColorSwatch then
+		local setting = Proxy(variable, Settings.VarType.String, name, default, get, set)
+		Settings.CreateColorSwatch(category, setting, tooltip)
+	elseif Settings.CreateControlTextContainer and CanCreateDropdown() then
+		Dropdown(variable, name, tooltip, default, function()
+			local container = Settings.CreateControlTextContainer()
+			local current = get()
+			local currentIsPreset = false
+			for _, preset in ipairs(COLOR_PRESETS) do
+				container:Add(preset.value, preset.label)
+				if preset.value == current then
+					currentIsPreset = true
+				end
+			end
+			-- A hex set with /runeglow color has no preset; list it so the dropdown can show it.
+			if current and not currentIsPreset then
+				container:Add(current, ("Custom (#%s)"):format(current:sub(3, 8)))
+			end
+			return container:GetData()
+		end, get, set)
+	end
+end
+
 local function Header(text, tooltip)
 	AddInitializer(CreateSettingsListSectionHeaderInitializer(text, tooltip))
+end
+
+local function NoteBanner(title, body)
+	if Settings.CreateElementInitializer then
+		AddInitializer(Settings.CreateElementInitializer("RuneglowSettingsNoteTemplate", {
+			title = title,
+			body = body,
+		}))
+	end
 end
 
 local function Button(name, buttonText, tooltip, onClick)
@@ -69,6 +177,14 @@ local function Button(name, buttonText, tooltip, onClick)
 	end
 end
 
+local function ProcDisplayOptions()
+	local container = Settings.CreateControlTextContainer()
+	container:Add("standalone", "Standalone icon", "Show as its own large, freely movable icon with a countdown inside.")
+	container:Add("row", "Shared row", "Show as a compact icon inside the shared horizontal row.")
+	container:Add("off", "Off", "Do not track this proc or debuff.")
+	return container:GetData()
+end
+
 local function BuildPanel()
 	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterProxySetting) then
 		return
@@ -76,59 +192,101 @@ local function BuildPanel()
 	local defaults = RG.DEFAULTS
 	category, layout = Settings.RegisterVerticalLayoutCategory("Runeglow")
 
-	Checkbox("ENABLED", "Enable Runeglow", "Show your enchant and trinket procs.", defaults.enabled,
+	Checkbox("ENABLED", "Enable Runeglow", "Show tracked procs and debuffs on your screen.", defaults.enabled,
 		function() return RG.db.enabled end,
 		function(v) RG.db.enabled = v end)
 
-	Checkbox("LOCKED", "Lock positions", "Stop the icons and the row from being dragged.", defaults.locked,
+	Checkbox("LOCKED", "Lock positions", "Prevent standalone icons and the shared row from being dragged.", defaults.locked,
 		function() return RG.db.locked end,
 		function(v) RG.db.locked = v end)
 
-	Checkbox("PREVIEW", "Preview icons", "Show every icon with a looping countdown so you can drag and scale them.", false,
+	Checkbox("PREVIEW", "Preview icons", "Show all tracked icons with looping timers so you can drag, resize, and recolor them.", false,
 		function() return RG.IsPreview() end,
 		function(v) RG.SetPreview(v) end)
 
-	Button("Reset positions", "Reset", "Put every icon and the row back at their default positions.", function()
+	Button("Reset positions", "Reset", "Return every standalone icon and the shared row to their default screen positions.", function()
 		RG.ResetPositions()
 		RG.Print("Icon positions reset.")
 	end)
 
-	Header("Procs & debuffs", "Built-in procs and debuffs work in and out of combat. Add any other aura with /runeglow add <name or spellID>.")
+	Header("Built-in procs & debuffs",
+		"Choose how each built-in proc or debuff is shown: Standalone icon (large, individually movable), Shared row (compact horizontal bar), or Off.")
+	local useDropdown = Settings.CreateControlTextContainer and CanCreateDropdown()
 	for _, known in ipairs(RG.KNOWN) do
 		if RG.IsApplicableToPlayer(known) then
-			Checkbox("TRACK_" .. known.key, known.label, known.tooltip, not known.off,
-				function() return RG.db.tracked[known.key] end,
-				function(v) RG.db.tracked[known.key] = v end)
+			if useDropdown then
+				local defaultMode = known.off and "off" or "standalone"
+				Dropdown("TRACK_" .. known.key, known.label, known.tooltip, defaultMode, ProcDisplayOptions,
+					function()
+						if not RG.db.tracked[known.key] then
+							return "off"
+						end
+						return RG.db.alerts[known.key].separate and "standalone" or "row"
+					end,
+					function(v)
+						if v == "off" then
+							RG.db.tracked[known.key] = false
+						elseif v == "row" then
+							RG.db.tracked[known.key] = true
+							RG.db.alerts[known.key].separate = false
+						else
+							RG.db.tracked[known.key] = true
+							RG.db.alerts[known.key].separate = true
+						end
+					end)
+			else
+				Checkbox("TRACK_" .. known.key, known.label, known.tooltip, not known.off,
+					function() return RG.db.tracked[known.key] end,
+					function(v) RG.db.tracked[known.key] = v end)
+			end
 		end
 	end
 
-	Header("Own icons", "A ticked proc or debuff gets its own icon with the countdown inside, that you can drag anywhere. An unticked one goes in the row.")
-	for _, known in ipairs(RG.KNOWN) do
-		if RG.IsApplicableToPlayer(known) then
-			Checkbox("OWN_" .. known.key, "Own icon: " .. known.name, nil, true,
-				function() return RG.db.alerts[known.key].separate end,
-				function(v) RG.db.alerts[known.key].separate = v end)
-		end
-	end
-	Checkbox("SHOW_NAMES", "Show proc names", "Show the proc's name above its own icon.", defaults.showNames,
+	Header("Custom spells", "Add any other buff or debuff by name or spell ID using slash commands. Custom spells appear in the shared row.")
+	NoteBanner(CUSTOM_SPELLS_NOTE_TITLE, CUSTOM_SPELLS_NOTE_BODY)
+
+	Header("Appearance", "Customize the border color and overall scale of Runeglow's icons.")
+	ColorSwatch("FRAME_COLOR", "Frame color",
+		"Border and proc title color for all icons. Click the swatch to pick any color (default: Runeglow violet #9E73FF).",
+		defaults.frameColor,
+		function()
+			return (RG.ParseColorHex(RG.db.frameColor)) or RG.DEFAULT_COLOR_HEX
+		end,
+		function(v)
+			local normalized = RG.ParseColorHex(v)
+			if normalized then
+				RG.db.frameColor = normalized
+			end
+		end)
+	Button("Reset frame color", "Reset", "Restore the default Runeglow violet border and title color (#9E73FF).", function()
+		RG.db.frameColor = RG.DEFAULT_COLOR_HEX
+		RG.Apply()
+		NotifySetting("FRAME_COLOR")
+		RG.Print("Frame color reset to default.")
+	end)
+	Slider("SCALE", "Overall scale", "Scales all standalone icons and the shared row together while keeping their screen positions.",
+		defaults.scale, 0.5, 2, 0.1, "%.1f",
+		function() return RG.db.scale end,
+		function(v) RG.db.scale = v end)
+
+	Header("Standalone icons", "Settings for built-in procs displayed as individual movable icons.")
+	Checkbox("SHOW_NAMES", "Show proc names", "Display each proc's name above its standalone icon.", defaults.showNames,
 		function() return RG.db.showNames end,
 		function(v) RG.db.showNames = v end)
-	Slider("ALERT_SIZE", "Own icon size", nil, defaults.alertSize, 32, 96, 4, "%d",
+	Slider("ALERT_SIZE", "Standalone icon size", "Width and height in pixels of each standalone icon.",
+		defaults.alertSize, 32, 96, 4, "%d",
 		function() return RG.db.alertSize end,
 		function(v) RG.db.alertSize = v end)
 
-	Header("Row", "Unticked procs and the names you add with /runeglow add.")
-	Slider("ICON_SIZE", "Row icon size", nil, defaults.iconSize, 20, 64, 2, "%d",
+	Header("Shared row", "Settings for the compact horizontal bar used by custom spells and any built-in procs set to Shared row.")
+	Slider("ICON_SIZE", "Row icon size", "Width and height in pixels of each icon in the shared row.",
+		defaults.iconSize, 20, 64, 2, "%d",
 		function() return RG.db.iconSize end,
 		function(v) RG.db.iconSize = v end)
-	Slider("FONT_SIZE", "Row timer size", nil, defaults.fontSize, 8, 24, 1, "%d",
+	Slider("FONT_SIZE", "Row timer size", "Font size of the countdown timer shown on shared row icons.",
+		defaults.fontSize, 8, 24, 1, "%d",
 		function() return RG.db.fontSize end,
 		function(v) RG.db.fontSize = v end)
-
-	Header("Everything")
-	Slider("SCALE", "Scale", "Scales the row and every own icon.", defaults.scale, 0.5, 2, 0.1, "%.1f",
-		function() return RG.db.scale end,
-		function(v) RG.db.scale = v end)
 
 	Settings.RegisterAddOnCategory(category)
 end
@@ -163,6 +321,7 @@ local COMMANDS = {
 	{ "lock", "stop the icons from being dragged" },
 	{ "unlock", "let the icons be dragged" },
 	{ "scale <0.5-2.0>", "set the scale of every icon and the row" },
+	{ "color <#RRGGBB/name/reset>", "set the icon border color, or reset to default violet" },
 	{ "reset", "put every icon back at its default position" },
 	{ "add <name or spellID>", "track another buff or debuff, in the row" },
 	{ "remove <name or spellID>", "stop tracking a buff or debuff" },
@@ -171,6 +330,40 @@ local COMMANDS = {
 	{ "status", "what each tracked aura is currently using" },
 	{ "probe [proc]", "show how Runeglow tracks a proc or debuff right now (Insight by default)" },
 }
+
+local function FormatColorSwatchText(hex)
+	local clean = RG.ParseColorHex(hex) or RG.DEFAULT_COLOR_HEX
+	return ("|c%s#%s|r"):format(clean:lower(), clean:sub(3, 8))
+end
+
+local function HandleColorCommand(rest)
+	local arg = (rest or ""):lower()
+	if arg == "" then
+		local presetNames = {}
+		for _, preset in ipairs(COLOR_PRESETS) do
+			presetNames[#presetNames + 1] = preset.name
+		end
+		RG.Print(("Current frame color: %s. Use |cffffffff/runeglow color <#RRGGBB/reset>|r or a preset (%s).")
+			:format(FormatColorSwatchText(RG.db.frameColor), table.concat(presetNames, ", ")))
+		return
+	end
+	if arg == "reset" or arg == "default" then
+		RG.db.frameColor = RG.DEFAULT_COLOR_HEX
+		RG.Apply()
+		NotifySetting("FRAME_COLOR")
+		RG.Print(("Frame color reset to default (%s)."):format(FormatColorSwatchText(RG.db.frameColor)))
+		return
+	end
+	local normalized = COLOR_PRESET_BY_NAME[arg] or RG.ParseColorHex(rest)
+	if not normalized then
+		RG.Print("Invalid color. Pass a hex code like |cffffffff#FFD100|r, a preset name (e.g. |cffffffffgold|r), or |cffffffffreset|r.")
+		return
+	end
+	RG.db.frameColor = normalized
+	RG.Apply()
+	NotifySetting("FRAME_COLOR")
+	RG.Print(("Frame color set to %s."):format(FormatColorSwatchText(RG.db.frameColor)))
+end
 
 local function PrintHelp()
 	RG.Print(("version %s, commands:"):format(RG.VERSION))
@@ -244,6 +437,8 @@ function RG.HandleSlash(input)
 		RG.Apply()
 		NotifySetting("SCALE")
 		RG.Print(("Scale set to |cffffffff%.1f|r."):format(RG.db.scale))
+	elseif command == "color" or command == "colour" then
+		HandleColorCommand(rest)
 	elseif command == "reset" then
 		RG.ResetPositions()
 		RG.Print("Icon positions reset.")

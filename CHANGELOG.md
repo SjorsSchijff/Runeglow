@@ -1,5 +1,14 @@
 # Runeglow
 
+## 1.4.0
+
+- **Simpler options**: each built-in proc has one setting, *Standalone icon*, *Shared row* or *Off*,
+  instead of separate track and "Own icon" checkboxes. Sections are renamed to match, and every
+  setting has a tooltip.
+- **Frame colour**: pick the border and name colour of every icon in the options, or with
+  `/runeglow color <#RRGGBB/name/reset>`. Runeglow violet stays the default.
+- The options show how to track custom buffs and debuffs with `/runeglow add`, `remove` and `scan`.
+
 ## 1.3.0
 
 - **Mage Clearcasting**: Arcane Concentration's Clearcasting gets its own icon with a countdown, in and
