@@ -74,7 +74,9 @@ local function NewRegion()
 	function region:SetPoint(...)
 		self.points[#self.points + 1] = { ... }
 	end
-	function region:SetColorTexture() end
+	function region:SetColorTexture(r, g, b, a)
+		self.colorTexture = { r, g, b, a }
+	end
 	function region:SetTexture(tex)
 		self.texture = tex
 	end
@@ -82,7 +84,9 @@ local function NewRegion()
 	function region:SetWidth() end
 	function region:SetHeight() end
 	function region:SetFont() end
-	function region:SetTextColor() end
+	function region:SetTextColor(r, g, b, a)
+		self.textColor = { r, g, b, a }
+	end
 	function region:SetText(txt)
 		self.text = txt or ""
 	end
@@ -491,6 +495,108 @@ function Mock.NewEnv(opts)
 			env[name] = f
 		end
 		return f
+	end
+
+	if opts.enableSettings then
+		local registeredSettings = {}
+		local registeredInitializers = {}
+		local notifiedVariables = {}
+		env._settings = {
+			byVariable = registeredSettings,
+			initializers = registeredInitializers,
+			notified = notifiedVariables,
+		}
+		env.MinimalSliderWithSteppersMixin = { Label = { Right = 1 } }
+		env.CreateSettingsListSectionHeaderInitializer = function(text, tooltip)
+			return { kind = "header", text = text, tooltip = tooltip }
+		end
+		env.CreateSettingsButtonInitializer = function(name, buttonText, onClick, tooltip, addSearchTags)
+			return {
+				kind = "button",
+				name = name,
+				buttonText = buttonText,
+				onClick = onClick,
+				tooltip = tooltip,
+				addSearchTags = addSearchTags,
+			}
+		end
+		local settings = {
+			VarType = { Boolean = "boolean", Number = "number", String = "string" },
+			RegisterVerticalLayoutCategory = function(name)
+				local cat = {
+					name = name,
+					id = 1,
+					GetID = function(self) return self.id end,
+				}
+				local lyt = {
+					initializers = registeredInitializers,
+					AddInitializer = function(_, init)
+						registeredInitializers[#registeredInitializers + 1] = init
+					end,
+				}
+				return cat, lyt
+			end,
+			RegisterProxySetting = function(_, variable, varType, name, default, get, set)
+				local s = {
+					variable = variable,
+					varType = varType,
+					name = name,
+					default = default,
+					GetValue = function() return get() end,
+					SetValue = function(_, v) set(v) end,
+				}
+				registeredSettings[variable] = s
+				return s
+			end,
+			RegisterInitializer = function(_, init)
+				registeredInitializers[#registeredInitializers + 1] = init
+			end,
+			CreateCheckboxInitializer = function(setting, _, tooltip)
+				return { kind = "checkbox", setting = setting, tooltip = tooltip }
+			end,
+			CreateSliderOptions = function(minVal, maxVal, step)
+				return {
+					minValue = minVal,
+					maxValue = maxVal,
+					step = step,
+					SetLabelFormatter = function() end,
+				}
+			end,
+			CreateSliderInitializer = function(setting, options, tooltip)
+				return { kind = "slider", setting = setting, options = options, tooltip = tooltip }
+			end,
+			CreateControlTextContainer = function()
+				local data = {}
+				return {
+					Add = function(_, value, label, tooltip)
+						data[#data + 1] = { value = value, label = label, tooltip = tooltip }
+					end,
+					GetData = function() return data end,
+				}
+			end,
+			CreateDropdownInitializer = function(setting, optionsFunc, tooltip)
+				return { kind = "dropdown", setting = setting, options = optionsFunc, tooltip = tooltip }
+			end,
+			CreateElementInitializer = function(template, data)
+				return {
+					kind = "element",
+					template = template,
+					data = data,
+					GetData = function(self) return self.data end,
+				}
+			end,
+			RegisterAddOnCategory = function() end,
+			NotifyUpdate = function(variable)
+				notifiedVariables[#notifiedVariables + 1] = variable
+			end,
+			OpenToCategory = function() end,
+		}
+		if not opts.disableColorSwatch then
+			settings.CreateColorSwatchInitializer = function(setting, _, tooltip)
+				return { kind = "colorSwatch", setting = setting, tooltip = tooltip }
+			end
+		end
+		env.Settings = settings
 	end
 
 	-- Test control helpers

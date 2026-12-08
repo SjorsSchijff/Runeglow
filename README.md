@@ -27,15 +27,15 @@ Track any other buff or debuff with `/runeglow add <name or spellID>`.
 
 ## Features
 
-- **One icon per proc**: a dark frame with a violet border and the countdown in the middle. It pulses
-  while the proc is up and disappears when it ends. Tick **Show proc names** to put each proc's name
-  above its icon.
+- **One standalone icon per proc**: a dark frame with a customizable border (Runeglow violet by default)
+  and the countdown in the middle. It pulses while the proc is up and disappears when it ends. Tick
+  **Show proc names** to put each proc's name above its standalone icon.
 - **Put each icon anywhere**: toggle **Preview icons** in Options (or run `/runeglow preview`) to show
   them all at once, drag them into place, then lock them with **Lock positions** or `/runeglow lock`.
-- **Or keep them together**: untick "Own icon" for a proc and it joins a compact row of smaller icons,
-  along with any buffs you added yourself.
-- **Options** under *Options > AddOns > Runeglow*: enable, lock, preview, reset positions, which procs
-  to track, icon sizes and scale.
+- **Or keep them together**: set any built-in proc to **Shared row** in Options and it joins a compact
+  horizontal row of smaller icons, along with any custom buffs or debuffs you add via `/runeglow add`.
+- **Options** under *Options > AddOns > Runeglow*: enable, lock, preview, reset positions, display mode
+  per proc (`Standalone icon`, `Shared row`, or `Off`), frame color picker, icon sizes, and scale.
 
 ## Commands
 
@@ -45,11 +45,12 @@ Track any other buff or debuff with `/runeglow add <name or spellID>`.
 | `/runeglow preview` | Show every icon with a looping timer, for positioning |
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Set the scale of every icon and the row |
+| `/runeglow color <#RRGGBB\|name\|reset>` | Set the icon border color, or reset to default violet |
 | `/runeglow reset` | Put every icon back at its default position |
-| `/runeglow add <name>` / `remove <name>` | Track another buff, or stop tracking one |
-| `/runeglow list` | The buffs being tracked |
-| `/runeglow scan` | List the buffs on you by name |
-| `/runeglow status` | What each tracked buff was last read as |
+| `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
+| `/runeglow list` | The buffs and debuffs being tracked |
+| `/runeglow scan` | List the buffs and debuffs on you by name and spell ID |
+| `/runeglow status` | What each tracked aura is currently using |
 
 `/rglow` works as a shorter alias.
 

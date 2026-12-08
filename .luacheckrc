@@ -10,6 +10,7 @@ ignore = {
 globals = {
 	"Runeglow",
 	"RuneglowDB",
+	"RuneglowSettingsNoteMixin",
 	"SlashCmdList",
 	"SLASH_RUNEGLOW1",
 	"SLASH_RUNEGLOW2",

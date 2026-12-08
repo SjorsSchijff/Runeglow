@@ -193,11 +193,13 @@ local DEFAULTS = {
 	enabled = true,
 	locked = false,
 	scale = 1,
-	-- Each proc's own icon.
+	-- Border and title colour (8-char ARGB hex; defaults to Runeglow brand violet).
+	frameColor = RG.DEFAULT_COLOR_HEX,
+	-- Each proc's standalone icon.
 	alertSize = 48,
-	-- The proc's name above its own icon.
+	-- The proc's name above its standalone icon.
 	showNames = false,
-	-- The row's icons, and the timer on them.
+	-- The shared row's icons, and the timer on them.
 	iconSize = 32,
 	fontSize = 13,
 	-- Keyed by KNOWN[i].key; filled in below.
@@ -898,6 +900,7 @@ local function CreateTimerFormatter()
 end
 
 local function BuildAlertVisual(parent, titleText)
+	local r, g, b = RG.GetFrameColor()
 	local visual = CreateFrame("Frame", nil, parent)
 	visual:SetAllPoints(parent)
 
@@ -905,9 +908,10 @@ local function BuildAlertVisual(parent, titleText)
 	background:SetAllPoints(visual)
 	background:SetColorTexture(0, 0, 0, 0.55)
 
+	visual.edges = {}
 	for _, edge in ipairs(EDGES) do
 		local line = visual:CreateTexture(nil, "BORDER")
-		line:SetColorTexture(RG.COLOR[1], RG.COLOR[2], RG.COLOR[3], 0.9)
+		line:SetColorTexture(r, g, b, 0.9)
 		line:SetPoint(edge[1], visual, edge[1], 0, 0)
 		line:SetPoint(edge[2], visual, edge[2], 0, 0)
 		if edge[3] then
@@ -915,6 +919,7 @@ local function BuildAlertVisual(parent, titleText)
 		else
 			line:SetHeight(1)
 		end
+		visual.edges[#visual.edges + 1] = line
 	end
 
 	visual.icon = visual:CreateTexture(nil, "ARTWORK")
@@ -935,7 +940,7 @@ local function BuildAlertVisual(parent, titleText)
 	visual.title = visual:CreateFontString(nil, "OVERLAY")
 	visual.title:SetFont(RG.FONT, 12, "OUTLINE")
 	visual.title:SetPoint("BOTTOM", visual, "TOP", 0, 4)
-	visual.title:SetTextColor(RG.COLOR[1], RG.COLOR[2], RG.COLOR[3])
+	visual.title:SetTextColor(r, g, b)
 	if titleText then
 		visual.title:SetText(titleText:upper())
 	end
@@ -945,7 +950,14 @@ local function BuildAlertVisual(parent, titleText)
 end
 
 local function StyleAlertVisual(visual, alertSize, showNames)
+	local r, g, b = RG.GetFrameColor()
+	if visual.edges then
+		for _, line in ipairs(visual.edges) do
+			line:SetColorTexture(r, g, b, 0.9)
+		end
+	end
 	visual.title:SetFont(RG.FONT, 12, "OUTLINE")
+	visual.title:SetTextColor(r, g, b)
 	visual.title:SetShown(showNames)
 	-- The countdown fills most of the icon, as on a cooldown.
 	visual.timer:SetFont(RG.FONT, math.max(10, math.floor(alertSize * 0.4)), "OUTLINE")
@@ -953,12 +965,13 @@ local function StyleAlertVisual(visual, alertSize, showNames)
 end
 
 local function BuildRowVisual(parent)
+	local r, g, b = RG.GetFrameColor()
 	local visual = CreateFrame("Frame", nil, parent)
 	visual:SetAllPoints(parent)
 
 	visual.border = visual:CreateTexture(nil, "BACKGROUND")
 	visual.border:SetAllPoints(visual)
-	visual.border:SetColorTexture(RG.COLOR[1], RG.COLOR[2], RG.COLOR[3], 0.9)
+	visual.border:SetColorTexture(r, g, b, 0.9)
 
 	visual.icon = visual:CreateTexture(nil, "ARTWORK")
 	visual.icon:SetPoint("TOPLEFT", visual, "TOPLEFT", BORDER, -BORDER)
@@ -978,6 +991,10 @@ local function BuildRowVisual(parent)
 end
 
 local function StyleRowVisual(visual, fontSize)
+	local r, g, b = RG.GetFrameColor()
+	if visual.border then
+		visual.border:SetColorTexture(r, g, b, 0.9)
+	end
 	local countFontSize = math.max(8, fontSize - 3)
 	visual.count:SetFont(RG.FONT, countFontSize, "OUTLINE")
 	visual.timer:SetFont(RG.FONT, fontSize, "OUTLINE")
@@ -1731,7 +1748,7 @@ function RG.Probe(query)
 	elseif targetEntry.handledByContainer then
 		local inSlot = InAlert(targetEntry)
 		local rowGroup = filter == "HARMFUL" and "rowHarmful" or "row"
-		local mode = inSlot and "own icon (secure slot)" or "shared row (secure group)"
+		local mode = inSlot and "standalone icon (secure slot)" or "shared row (secure group)"
 		local active = inSlot
 			and (slotContainer and slotContainer:IsAuraSlotEnabled(targetEntry.key))
 			or (not inSlot and rowContainer and rowContainer:IsAuraGroupEnabled(rowGroup))

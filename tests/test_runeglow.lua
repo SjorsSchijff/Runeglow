@@ -489,6 +489,115 @@ local function RunSuite(runeglowSource)
 		assert(RG.db.resolvedFilters.foo == "HELPFUL", "Filter flipped to " .. tostring(RG.db.resolvedFilters.foo))
 	end)
 
+	-- 14. Options panel cleanup: no "Own icon" phrasing, unified proc display dropdowns,
+	-- custom-spells note banner, and native color picker defaulting to brand violet
+	test("options_panel_cleanup_banner_and_color_picker", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", enableSettings = true })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+
+		local inits = env._settings.initializers
+		assert(#inits > 0, "Expected Settings initializers to be registered")
+
+		local sawBanner = false
+		local sawColorSwatch = false
+		local resetColorButton = nil
+		for _, init in ipairs(inits) do
+			local label = init.text or init.name or (init.setting and init.setting.name) or ""
+			assert(not label:lower():find("own icon", 1, true), "Confusing 'Own icon' label still present: " .. label)
+			assert(not label:lower():find("own buff", 1, true), "Confusing 'Own buff' label still present: " .. label)
+			if init.kind == "button" then
+				assert(init.addSearchTags == false, "Button initializer must set addSearchTags = false")
+				if init.name == "Reset frame color" then
+					resetColorButton = init
+				end
+			elseif init.kind == "element" and init.template == "RuneglowSettingsNoteTemplate" then
+				sawBanner = true
+				assert(init.data.body:find("/runeglow add", 1, true), "Note banner missing /runeglow add instruction")
+				assert(init.data.body:find("/runeglow scan", 1, true), "Note banner missing /runeglow scan instruction")
+				-- Exercise mixin Init
+				local fakeFrame = {
+					Title = { SetText = function(self, t) self.text = t end },
+					Body = { SetText = function(self, t) self.text = t end },
+				}
+				env.RuneglowSettingsNoteMixin.Init(fakeFrame, init)
+				assert(fakeFrame.Title.text == init.data.title, "Note mixin did not set Title")
+				assert(fakeFrame.Body.text == init.data.body, "Note mixin did not set Body")
+			elseif init.kind == "colorSwatch" and init.setting.variable == "RUNEGLOW_FRAME_COLOR" then
+				sawColorSwatch = true
+			end
+		end
+		assert(sawBanner, "Custom spells note banner initializer missing")
+		assert(sawColorSwatch, "Native ColorSwatch initializer missing")
+		assert(resetColorButton ~= nil, "Reset frame color button missing")
+
+		-- Unified proc display dropdown maps cleanly onto tracked + alerts[key].separate
+		local rev = env._settings.byVariable.RUNEGLOW_TRACK_revelation
+		assert(rev ~= nil and rev.varType == "string", "Revelation should be a display mode dropdown")
+		assert(rev:GetValue() == "standalone", "Default mode should be standalone")
+		rev:SetValue("row")
+		assert(RG.db.tracked.revelation == true and RG.db.alerts.revelation.separate == false, "Row mode failed")
+		assert(rev:GetValue() == "row", "GetValue should report row")
+		rev:SetValue("off")
+		assert(RG.db.tracked.revelation == false, "Off mode failed")
+		assert(rev:GetValue() == "off", "GetValue should report off")
+		rev:SetValue("standalone")
+		assert(RG.db.tracked.revelation == true and RG.db.alerts.revelation.separate == true, "Standalone mode failed")
+
+		-- Frame color defaults to Runeglow brand violet and updates standalone & row visuals live
+		local colorSetting = env._settings.byVariable.RUNEGLOW_FRAME_COLOR
+		assert(colorSetting.default == "FF9E73FF", "Default color must be Runeglow brand violet FF9E73FF")
+		assert(colorSetting:GetValue() == "FF9E73FF", "Initial color value must be FF9E73FF")
+
+		colorSetting:SetValue("ffffd100")
+		assert(RG.db.frameColor == "FFFFD100", "Frame color should normalize to uppercase ARGB hex")
+		local anchor = env._namedFrames.Runeglow_Revelation
+		local edgeColor = anchor.visual.edges[1].colorTexture
+		assert(math.abs(edgeColor[1] - 1) < 0.01 and math.abs(edgeColor[2] - (0xD1 / 255)) < 0.01 and edgeColor[3] == 0,
+			"Standalone icon border did not recolor")
+		local titleColor = anchor.visual.title.textColor
+		assert(math.abs(titleColor[1] - 1) < 0.01 and math.abs(titleColor[2] - (0xD1 / 255)) < 0.01 and titleColor[3] == 0,
+			"Standalone icon title did not recolor")
+
+		-- Row border also recolors live in preview
+		RG.db.alerts.insight.separate = false
+		RG.SetPreview(true)
+		local row = env._namedFrames.Runeglow_Row
+		local rowBorder = row.icons[1].visual.border.colorTexture
+		assert(math.abs(rowBorder[1] - 1) < 0.01 and math.abs(rowBorder[2] - (0xD1 / 255)) < 0.01 and rowBorder[3] == 0,
+			"Shared row icon border did not recolor")
+
+		-- Reset frame color button restores default brand violet
+		resetColorButton.onClick()
+		assert(RG.db.frameColor == "FF9E73FF", "Reset button must restore brand violet")
+
+		-- Slash command /runeglow color works with presets, hex, and reset
+		RG.HandleSlash("color #40e068")
+		assert(RG.db.frameColor == "FF40E068", "/runeglow color hex failed")
+		RG.HandleSlash("color gold")
+		assert(RG.db.frameColor == "FFFFD100", "/runeglow color preset failed")
+		RG.HandleSlash("color reset")
+		assert(RG.db.frameColor == "FF9E73FF", "/runeglow color reset failed")
+	end)
+
+	-- 15. Color picker gracefully falls back to a basic color dropdown when ColorSwatch API is absent
+	test("frame_color_falls_back_to_dropdown", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", enableSettings = true, disableColorSwatch = true })
+		Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+
+		local foundDropdown = false
+		for _, init in ipairs(env._settings.initializers) do
+			if init.kind == "dropdown" and init.setting.variable == "RUNEGLOW_FRAME_COLOR" then
+				foundDropdown = true
+				local options = init.options()
+				assert(#options >= 6, "Expected basic color presets in fallback dropdown")
+				assert(options[1].value == "FF9E73FF", "First option must be default Runeglow brand violet")
+			end
+		end
+		assert(foundDropdown, "Frame color should fall back to dropdown when ColorSwatch API is unavailable")
+	end)
+
 	return passed
 end
 

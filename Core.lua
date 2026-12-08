@@ -12,9 +12,39 @@ _G.Runeglow = RG
 RG.ADDON = ADDON
 RG.VERSION = C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
 
--- Runeglow's colour: the border and the name on every icon.
+-- Runeglow's default brand colour: the border and the name on every icon.
 RG.COLOR = { 0.62, 0.45, 1 }
+RG.DEFAULT_COLOR_HEX = "FF9E73FF"
 RG.FONT = GameFontNormal:GetFont()
+
+-- Accepts "AARRGGBB", "RRGGBB", or "#RRGGBB" (case-insensitive).
+-- Returns normalized 8-char uppercase ARGB hex (opaque FF alpha) plus r, g, b in [0, 1].
+function RG.ParseColorHex(value)
+	if type(value) ~= "string" then
+		return nil
+	end
+	local clean = value:gsub("^%s*#?", ""):gsub("%s+$", ""):upper()
+	if clean:match("^%x%x%x%x%x%x$") then
+		clean = "FF" .. clean
+	elseif clean:match("^%x%x%x%x%x%x%x%x$") then
+		clean = "FF" .. clean:sub(3, 8)
+	else
+		return nil
+	end
+	local r = tonumber(clean:sub(3, 4), 16) / 255
+	local g = tonumber(clean:sub(5, 6), 16) / 255
+	local b = tonumber(clean:sub(7, 8), 16) / 255
+	return clean, r, g, b
+end
+
+function RG.GetFrameColor()
+	local hex = RG.db and RG.db.frameColor
+	local _, r, g, b = RG.ParseColorHex(hex)
+	if r then
+		return r, g, b
+	end
+	return RG.COLOR[1], RG.COLOR[2], RG.COLOR[3]
+end
 
 --------------------------------------------------------------------------------
 -- Chat
