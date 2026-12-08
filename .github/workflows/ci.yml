@@ -9,7 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install luacheck
-        run: sudo apt-get update && sudo apt-get install -y lua-check
+      - name: Install luacheck and luajit
+        run: sudo apt-get update && sudo apt-get install -y lua-check luajit
       - name: Lint
         run: luacheck .
+      - name: Run contract & behavioral tests
+        run: luajit tests/test_runeglow.lua
+      - name: Run spell-ID mutation tests
+        run: luajit tests/mutation_test.lua

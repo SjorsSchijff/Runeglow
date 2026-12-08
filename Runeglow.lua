@@ -1,8 +1,9 @@
--- Runeglow :: Procs
--- Enchant and trinket procs while they are on you, each with the time it has
--- left: Forever's weapon enchants (Revelation, Insight, Recovery), its Heart
--- of the Mountain trinkets, and Crusader's Holy Strength. Each known proc gets
--- its own movable icon with the countdown inside; unticked procs and any buff
+-- Runeglow :: Procs & Debuffs
+-- Enchant, trinket and class procs plus tracked debuffs while they are on you,
+-- each with the time it has left: Forever's weapon enchants (Revelation,
+-- Insight, Recovery), its Heart of the Mountain trinkets, Crusader's Holy
+-- Strength, and Mage Clearcasting & Arcane Blast. Each known entry gets its
+-- own movable icon with the countdown inside; unticked entries and any aura
 -- names or spell IDs you add share a row of smaller icons instead.
 --
 -- ## Secure combat display (CustomAuraContainerTemplate)
@@ -12,14 +13,22 @@
 -- nil when auras are secret, while index lookups return secret fields that
 -- addon code cannot compare.
 --
--- Instead, Runeglow delegates live buff detection, visibility toggling, timer
--- updates, stack counts and pulse animations to Blizzard's own secure
--- CustomAuraContainerTemplate (Blizzard_AuraContainer):
---   - One AuraContainer with AddAuraSlot per built-in proc (own movable icon).
+-- For HELPFUL buffs on "player" (and any HARMFUL debuff flagged NeverSecret),
+-- Runeglow delegates live detection, visibility toggling, timer updates, stack
+-- counts and pulse animations to Blizzard's secure CustomAuraContainerTemplate:
+--   - One AuraContainer with AddAuraSlot per built-in entry (own movable icon).
 --   - One AuraContainer with AddAuraGroup for shared row icons.
--- Because CustomAuraContainer filters "player" HELPFUL auras by includeSpellIDs
--- inside Blizzard's secure environment, procs appear, refresh and disappear
--- reliably mid-combat even while aura data is secret.
+--
+-- ## Self-debuffs in combat (e.g., Mage Arcane Blast)
+--
+-- Blizzard_AuraContainerUtil forbids includeSpellIDs on HARMFUL auras on
+-- assistable units (including "player") unless the spell is NeverSecret. For
+-- non-NeverSecret self-debuffs like Arcane Blast (400573), Runeglow keeps the
+-- secure slot disabled, tracks player casts in combat via UNIT_SPELLCAST_SUCCEEDED
+-- (which is never secret for "player" casts), and reconciles stacks and timers
+-- against authoritative C_UnitAuras data whenever auras are readable. If
+-- Blizzard later marks a debuff NeverSecret, Runeglow automatically promotes
+-- it into the secure HARMFUL CustomAuraContainer slot.
 --
 -- CustomAuraContainer's AuraButton frames forbid untrusted scripts and deny
 -- tainted access while auras are secret. Runeglow therefore keeps dragging and
@@ -119,8 +128,66 @@ RG.KNOWN = {
 		tooltip = "Trinket equip: casting Greater Heal, Healing Touch, Healing Wave or Holy Light in combat gives up to +40 healing and +13 damage for 15 seconds.",
 		icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01",
 	},
+	{
+		key = "clearcasting",
+		name = "Clearcasting",
+		spellID = 12536,
+		class = "MAGE",
+		label = "Clearcasting (Mage)",
+		tooltip = "Arcane Concentration proc: your next damage spell has its mana cost reduced by 100%, for 15 seconds.",
+		icon = "Interface\\Icons\\Spell_Shadow_ManaBurn",
+	},
+	{
+		key = "arcaneBlast",
+		name = "Arcane Blast",
+		spellID = 400573,
+		filter = "HARMFUL",
+		class = "MAGE",
+		showSingleStack = true,
+		castTrack = {
+			spellIDs = {
+				400574, -- Rank 1
+				1239696, -- Rank 2
+				1239697, -- Rank 3
+				1239699, -- Rank 4
+				1239700, -- Rank 5
+			},
+			duration = 18,
+			maxStacks = 4,
+			refreshes = false,
+		},
+		label = "Arcane Blast (Mage debuff)",
+		tooltip = "Stacks up to 4 times for 18 seconds from initial application: increases spell damage by 12% of Intellect and Arcane Blast mana cost by 100% per stack.",
+		icon = "Interface\\Icons\\Spell_Arcane_Blast",
+	},
 }
 local KNOWN = RG.KNOWN
+
+-- Cast spell ID -> list of KNOWN entries whose castTrack watches that cast.
+local castTrackBySpellID = {}
+for _, known in ipairs(KNOWN) do
+	if known.castTrack and known.castTrack.spellIDs then
+		for _, castID in ipairs(known.castTrack.spellIDs) do
+			local list = castTrackBySpellID[castID]
+			if not list then
+				list = {}
+				castTrackBySpellID[castID] = list
+			end
+			list[#list + 1] = known
+		end
+	end
+end
+
+function RG.IsApplicableToPlayer(known)
+	if not known or not known.class then
+		return true
+	end
+	if type(UnitClass) ~= "function" then
+		return true
+	end
+	local _, playerClass = UnitClass("player")
+	return playerClass == nil or playerClass == known.class
+end
 
 local DEFAULTS = {
 	enabled = true,
@@ -135,10 +202,12 @@ local DEFAULTS = {
 	fontSize = 13,
 	-- Keyed by KNOWN[i].key; filled in below.
 	tracked = {},
-	-- Extra buff names (or "spell:<id>" when added by unknown ID), shown in the row.
+	-- Extra aura names (or "spell:<id>" when added by unknown ID), shown in the row.
 	extra = {},
-	-- Learned spell IDs by lowercase buff name: { [lowerName] = { [spellID] = true } }.
+	-- Learned spell IDs by lowercase aura name: { [lowerName] = { [spellID] = true } }.
 	resolvedIDs = {},
+	-- Learned aura filters ("HELPFUL" or "HARMFUL") by lowercase aura name.
+	resolvedFilters = {},
 	point = { point = "CENTER", relPoint = "CENTER", x = 0, y = -160 },
 	-- Per KNOWN key: whether it gets its own icon, and where.
 	alerts = {},
@@ -160,6 +229,9 @@ local BORDER = 1
 local ALERT_INSET = 3
 -- How often preview and fallback timers redraw.
 local TICK = 0.1
+-- Grace window after UNIT_SPELLCAST_SUCCEEDED before an out-of-combat
+-- UNIT_AURA read can clear a cast-tracked debuff (guards cast-vs-aura packet order).
+local CAST_SYNC_GRACE = 0.5
 local VARIANT_SCAN_RADIUS = 24
 local EXTRA_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local PREVIEW_TIMES = { 8, 4.5, 0, 12 }
@@ -177,15 +249,17 @@ local slotVisuals = {}
 local rowVisuals = setmetatable({}, { __mode = "k" })
 local timerFormatter
 local pendingApply = false
-local lastHasRowSpells = false
+local lastHasRowHelpful = false
+local lastHasRowHarmful = false
 
 -- Spell variants discovered from C_Spell.GetSpellInfo at login, keyed by KNOWN key.
 local discoveredVariants = {}
 
--- One per tracked buff, in display order:
---   { name, key (nil for extra), fallbackIcon, spellID, seedSpellIDs,
---     secretQuery, spellIDSet, hasSpellIDs, handledByContainer,
---     state = "active" | "absent" | "unknown", icon, expiration, applications, readable }
+-- One per tracked aura, in display order:
+--   { name, key (nil for extra), fallbackIcon, spellID, filter,
+--     showSingleStack, castTrack, secretQuery, spellIDSet, hasSpellIDs,
+--     handledByContainer, state = "active" | "absent" | "unknown",
+--     icon, expiration, applications, readable, lastCastTime }
 local entries = {}
 local entryByKey = {}
 
@@ -229,7 +303,7 @@ local function SafeSpellInfo(identifier)
 	return { name = name, spellID = spellID, iconID = iconID }
 end
 
-local function RecordResolvedID(name, spellID)
+local function RecordResolvedID(name, spellID, isHarmful)
 	if not (RG.db and type(name) == "string" and name ~= "" and type(spellID) == "number" and spellID > 0) then
 		return false
 	end
@@ -242,11 +316,22 @@ local function RecordResolvedID(name, spellID)
 		bucket = {}
 		RG.db.resolvedIDs[key] = bucket
 	end
-	if bucket[spellID] then
-		return false
+	local changed = false
+	if not bucket[spellID] then
+		bucket[spellID] = true
+		changed = true
 	end
-	bucket[spellID] = true
-	return true
+	if isHarmful ~= nil then
+		if type(RG.db.resolvedFilters) ~= "table" then
+			RG.db.resolvedFilters = {}
+		end
+		local filter = isHarmful and "HARMFUL" or "HELPFUL"
+		if RG.db.resolvedFilters[key] ~= filter then
+			RG.db.resolvedFilters[key] = filter
+			changed = true
+		end
+	end
+	return changed
 end
 
 -- Discovers adjacent spell variants (e.g., Revelation's per-class buff IDs)
@@ -337,7 +422,7 @@ end
 -- Configuration
 --------------------------------------------------------------------------------
 
--- Whether query matches one of KNOWN by key, buff name, alias, or spell ID.
+-- Whether query matches one of KNOWN by key, aura name, alias, aura spell ID, or cast spell ID.
 local function FindKnown(query)
 	local spellID = ParseSpellID(query)
 	if spellID then
@@ -347,6 +432,13 @@ local function FindKnown(query)
 			end
 			if known.seedSpellIDs then
 				for _, id in ipairs(known.seedSpellIDs) do
+					if id == spellID then
+						return known
+					end
+				end
+			end
+			if known.castTrack and known.castTrack.spellIDs then
+				for _, id in ipairs(known.castTrack.spellIDs) do
 					if id == spellID then
 						return known
 					end
@@ -446,6 +538,33 @@ local function InAlert(entry)
 	return entry.key ~= nil and RG.db.alerts[entry.key].separate
 end
 
+-- Blizzard_AuraContainerUtil only allows includeSpellIDs on HARMFUL player
+-- auras when the spell is explicitly flagged NeverSecret.
+local function IsNeverSecretSpell(spellID)
+	if not (Enum and Enum.SecrecyLevel and Enum.SecrecyLevel.NeverSecret ~= nil) then
+		return false
+	end
+	return RG.SpellAuraSecrecy(spellID) == Enum.SecrecyLevel.NeverSecret
+end
+
+local function CanUseSecureContainer(entry, hasContainer)
+	if hasContainer == nil then
+		hasContainer = useSecureContainer
+	end
+	if not (hasContainer and entry and entry.hasSpellIDs) then
+		return false
+	end
+	if entry.filter == "HARMFUL" then
+		for id in pairs(entry.spellIDSet) do
+			if not IsNeverSecretSpell(id) then
+				return false
+			end
+		end
+		return true
+	end
+	return true
+end
+
 -- Rebuilt on every Apply, carrying over what each name was last read as.
 local function BuildEntries()
 	local cfg = RG.db
@@ -456,14 +575,17 @@ local function BuildEntries()
 
 	entries = {}
 	entryByKey = {}
-	local function add(name, icon, key, spellID, predicateID, spellIDSet)
+	local function add(name, icon, key, spellID, predicateID, spellIDSet, filter, showSingleStack, castTrack)
 		local entry = previous[name] or { name = name, state = "unknown" }
 		entry.fallbackIcon = icon
 		entry.key = key
 		entry.spellID = spellID
 		entry.spellIDSet = spellIDSet
+		entry.filter = filter
+		entry.showSingleStack = showSingleStack == true
+		entry.castTrack = castTrack
 		entry.hasSpellIDs = next(spellIDSet) ~= nil
-		entry.handledByContainer = useSecureContainer and entry.hasSpellIDs
+		entry.handledByContainer = CanUseSecureContainer(entry)
 		-- C_Secrets wants a spell it can resolve; an ID always can.
 		entry.secretQuery = spellID or predicateID or next(spellIDSet) or name
 		entries[#entries + 1] = entry
@@ -473,8 +595,9 @@ local function BuildEntries()
 	end
 
 	for _, known in ipairs(KNOWN) do
-		if cfg.tracked[known.key] then
-			add(known.name, known.icon, known.key, known.spellID, known.predicateID, CollectSpellIDsForKnown(known))
+		if RG.IsApplicableToPlayer(known) and cfg.tracked[known.key] then
+			add(known.name, known.icon, known.key, known.spellID, known.predicateID,
+				CollectSpellIDsForKnown(known), known.filter or "HELPFUL", known.showSingleStack, known.castTrack)
 		end
 	end
 	for _, name in ipairs(cfg.extra) do
@@ -487,12 +610,13 @@ local function BuildEntries()
 				icon = info.iconID
 			end
 		end
-		add(name, icon, nil, firstID, nil, idSet)
+		local filter = cfg.resolvedFilters and cfg.resolvedFilters[name:lower()] or nil
+		add(name, icon, nil, firstID, nil, idSet, filter, false, nil)
 	end
 end
 
 --------------------------------------------------------------------------------
--- Guarded aura reads (out-of-combat spell ID learning & legacy fallback)
+-- Guarded aura reads (out-of-combat spell ID learning, debuffs & fallback)
 --------------------------------------------------------------------------------
 
 local function IsAuraAPIAvailable()
@@ -511,10 +635,15 @@ local function LookUp(entry)
 			end
 		end
 	end
-	return C_UnitAuras.GetAuraDataBySpellName("player", entry.name, "HELPFUL")
+	local filter = entry.filter or "HELPFUL"
+	local data = C_UnitAuras.GetAuraDataBySpellName("player", entry.name, filter)
+	if not data and not entry.filter then
+		data = C_UnitAuras.GetAuraDataBySpellName("player", entry.name, "HARMFUL")
+	end
+	return data
 end
 
--- Runs inside RG.GuardedRead. Returns present, icon, expiration, applications, spellId.
+-- Runs inside RG.GuardedRead. Returns present, icon, expiration, applications, spellId, isHarmful.
 local function ReadBuff(entry)
 	local data = LookUp(entry)
 	if not data then
@@ -524,8 +653,9 @@ local function ReadBuff(entry)
 	if not (expiration and expiration > 0) then
 		expiration = nil
 	end
+	local minStacks = entry.showSingleStack and 1 or 2
 	local applications = data.applications
-	if not (applications and applications > 1) then
+	if not (applications and applications >= minStacks) then
 		applications = nil
 	end
 	local icon = data.icon
@@ -536,17 +666,21 @@ local function ReadBuff(entry)
 	if spellId ~= nil and (RG.IsSecret(spellId) or type(spellId) ~= "number") then
 		spellId = nil
 	end
-	return true, icon, expiration, applications, spellId
+	local isHarmful
+	if data.isHarmful ~= nil and not RG.IsSecret(data.isHarmful) then
+		isHarmful = data.isHarmful == true
+	end
+	return true, icon, expiration, applications, spellId, isHarmful
 end
 
 local function ReadEntry(entry, now)
-	local ok, present, icon, expiration, applications, spellId = RG.GuardedRead("Reading " .. entry.name,
+	local ok, present, icon, expiration, applications, spellId, isHarmful = RG.GuardedRead("Reading " .. entry.name,
 		RG.AuraSecret(entry.secretQuery), ReadBuff, entry)
 	entry.readable = ok == true
 	if not ok then
-		-- Unknown: a proc already on display runs out on its last known timer.
+		-- Unknown: a proc or cast-tracked debuff already on display runs out on its timer.
 		if entry.state == "active" and entry.expiration and entry.expiration <= now then
-			entry.state = "absent"
+			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
 		elseif entry.state ~= "active" then
 			entry.state = "unknown"
 		end
@@ -554,44 +688,56 @@ local function ReadEntry(entry, now)
 	end
 	if present then
 		entry.state, entry.icon, entry.expiration, entry.applications = "active", icon, expiration, applications
+		entry.lastCastTime = nil
 		if spellId then
-			RecordResolvedID(entry.name, spellId)
+			RecordResolvedID(entry.name, spellId, isHarmful)
 		end
 	else
-		entry.state, entry.icon, entry.expiration, entry.applications = "absent", nil, nil, nil
+		-- Avoid flickering off in the brief window between UNIT_SPELLCAST_SUCCEEDED
+		-- and the server's UNIT_AURA packet applying the debuff.
+		if entry.castTrack and entry.state == "active" and entry.lastCastTime
+			and (now - entry.lastCastTime) < CAST_SYNC_GRACE
+			and entry.expiration and entry.expiration > now then
+			return
+		end
+		entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
 	end
 end
 
 -- Extracts plain fields from one aura; fails safely if any field is secret.
-local function ReadBuffFields(data)
+local function ReadBuffFields(data, isHarmful)
 	local duration = data.duration
 	return {
 		name = data.name .. "",
 		spellId = data.spellId and (data.spellId + 0),
 		duration = (duration and duration > 0) and duration or nil,
+		isHarmful = isHarmful == true,
 	}
 end
 
--- Runs inside RG.GuardedRead: individual buffs may be secret without aborting the scan.
+-- Runs inside RG.GuardedRead: individual auras may be secret without aborting the scan.
 local function ReadAllBuffs()
 	local list, hidden = {}, 0
-	for index = 1, 40 do
-		local data = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
-		if not data then
-			break
-		end
-		local ok, item = pcall(ReadBuffFields, data)
-		if ok then
-			list[#list + 1] = item
-		else
-			hidden = hidden + 1
+	for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+		local isHarmful = filter == "HARMFUL"
+		for index = 1, 40 do
+			local data = C_UnitAuras.GetAuraDataByIndex("player", index, filter)
+			if not data then
+				break
+			end
+			local ok, item = pcall(ReadBuffFields, data, isHarmful)
+			if ok then
+				list[#list + 1] = item
+			else
+				hidden = hidden + 1
+			end
 		end
 	end
 	return list, hidden
 end
 
--- Learns spell IDs for tracked buffs (such as Revelation's per-class buff or
--- name-only /runeglow add entries) whenever player buffs are readable.
+-- Learns spell IDs for tracked auras (such as Revelation's per-class buff or
+-- name-only /runeglow add entries) whenever player auras are readable.
 local function LearnAuraSpellIDs(scannedList)
 	if not RG.db or RG.AurasRestricted() then
 		return false
@@ -601,11 +747,11 @@ local function LearnAuraSpellIDs(scannedList)
 		if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then
 			return false
 		end
-		local ok, buffs = RG.GuardedRead("LearnSpellIDs", RG.AuraSecret(), ReadAllBuffs)
-		if not ok or not buffs then
+		local ok, auras = RG.GuardedRead("LearnSpellIDs", RG.AuraSecret(), ReadAllBuffs)
+		if not ok or not auras then
 			return false
 		end
-		list = buffs
+		list = auras
 	end
 
 	-- Index tracked lowercase names (including Revelation even if disabled via variant scan).
@@ -620,10 +766,10 @@ local function LearnAuraSpellIDs(scannedList)
 	end
 
 	local learned = false
-	for _, buff in ipairs(list) do
-		if buff.name and buff.spellId then
-			local targetName = watched[buff.name:lower()]
-			if targetName and RecordResolvedID(targetName, buff.spellId) then
+	for _, aura in ipairs(list) do
+		if aura.name and aura.spellId then
+			local targetName = watched[aura.name:lower()]
+			if targetName and RecordResolvedID(targetName, aura.spellId, aura.isHarmful) then
 				learned = true
 			end
 		end
@@ -824,16 +970,39 @@ local function InitRowButton(auraFrame)
 	auraFrame:SetDurationText(visual.timer, durationOptions)
 end
 
-local function BuildRowSpellIDSet()
+local function BuildRowSpellIDSet(targetFilter, hasContainer)
 	local rowSpellIDs = {}
 	for _, entry in ipairs(entries) do
-		if not InAlert(entry) and entry.hasSpellIDs then
+		local entryFilter = entry.filter or "HELPFUL"
+		if not InAlert(entry) and entryFilter == targetFilter and CanUseSecureContainer(entry, hasContainer) then
 			for id in pairs(entry.spellIDSet) do
 				rowSpellIDs[id] = true
 			end
 		end
 	end
 	return rowSpellIDs
+end
+
+local function ConfigureRowGroup(rc, groupKey, spellIDs, hasSpells, liveEnabled, cfg)
+	rc:SetAuraGroupLayout(groupKey, {
+		elementSpacing = GAP,
+		elementWidth = cfg.iconSize,
+		elementHeight = cfg.iconSize,
+	})
+	rc:SetAuraGroupCandidateFilters(groupKey, { includeSpellIDs = spellIDs })
+	rc:SetAuraGroupEnabled(groupKey, liveEnabled and hasSpells)
+
+	local frameCount = rc:GetAuraGroupFrameCount(groupKey)
+	for index = 1, frameCount do
+		local frame = rc:GetAuraGroupFrame(groupKey, index)
+		if frame then
+			frame:SetSize(cfg.iconSize, cfg.iconSize)
+			local visual = rowVisuals[frame]
+			if visual then
+				StyleRowVisual(visual, cfg.fontSize)
+			end
+		end
+	end
 end
 
 local function BuildSecureContainers()
@@ -861,14 +1030,15 @@ local function BuildSecureContainers()
 	for _, known in ipairs(KNOWN) do
 		local entry = entryByKey[known.key]
 		local idSet = entry and entry.spellIDSet or CollectSpellIDsForKnown(known)
-		local slotFrame = sc:AddAuraSlot(known.key, "HELPFUL", {
+		local filter = known.filter or "HELPFUL"
+		local slotFrame = sc:AddAuraSlot(known.key, filter, {
 			candidateFilters = { includeSpellIDs = idSet },
 			sortMethod = AuraContainerSortMethod.Default,
 			sortDirection = AuraContainerSortDirection.Normal,
 			initializeFrame = MakeSlotInitializer(known, alertAnchors[known.key]),
 		})
 		slotFrames[known.key] = slotFrame
-		local activeInSlot = liveEnabled and entry ~= nil and InAlert(entry) and entry.hasSpellIDs
+		local activeInSlot = liveEnabled and entry ~= nil and InAlert(entry) and CanUseSecureContainer(entry, true)
 		sc:SetAuraSlotEnabled(known.key, activeInSlot)
 	end
 	sc:SetEnabled(liveEnabled)
@@ -887,10 +1057,10 @@ local function BuildSecureContainers()
 	end
 	rc:SetUnit("player")
 
-	local rowSpellIDs = BuildRowSpellIDSet()
-	lastHasRowSpells = next(rowSpellIDs) ~= nil
+	local rowHelpfulIDs = BuildRowSpellIDSet("HELPFUL", true)
+	lastHasRowHelpful = next(rowHelpfulIDs) ~= nil
 	rc:AddAuraGroup("row", "HELPFUL", {
-		candidateFilters = { includeSpellIDs = rowSpellIDs },
+		candidateFilters = { includeSpellIDs = rowHelpfulIDs },
 		sortMethod = AuraContainerSortMethod.Default,
 		sortDirection = AuraContainerSortDirection.Normal,
 		layout = {
@@ -900,8 +1070,24 @@ local function BuildSecureContainers()
 		},
 		initializeFrame = InitRowButton,
 	})
-	rc:SetAuraGroupEnabled("row", liveEnabled and lastHasRowSpells)
-	rc:SetEnabled(liveEnabled and lastHasRowSpells)
+	rc:SetAuraGroupEnabled("row", liveEnabled and lastHasRowHelpful)
+
+	local rowHarmfulIDs = BuildRowSpellIDSet("HARMFUL", true)
+	lastHasRowHarmful = next(rowHarmfulIDs) ~= nil
+	rc:AddAuraGroup("rowHarmful", "HARMFUL", {
+		candidateFilters = { includeSpellIDs = rowHarmfulIDs },
+		sortMethod = AuraContainerSortMethod.Default,
+		sortDirection = AuraContainerSortDirection.Normal,
+		layout = {
+			elementSpacing = GAP,
+			elementWidth = cfg.iconSize,
+			elementHeight = cfg.iconSize,
+		},
+		initializeFrame = InitRowButton,
+	})
+	rc:SetAuraGroupEnabled("rowHarmful", liveEnabled and lastHasRowHarmful)
+
+	rc:SetEnabled(liveEnabled and (lastHasRowHelpful or lastHasRowHarmful))
 	rc:Show()
 
 	return true
@@ -933,7 +1119,7 @@ local function SetContainersEnabled(enabled)
 		return
 	end
 	pcall(slotContainer.SetEnabled, slotContainer, enabled)
-	pcall(rowContainer.SetEnabled, rowContainer, enabled and lastHasRowSpells)
+	pcall(rowContainer.SetEnabled, rowContainer, enabled and (lastHasRowHelpful or lastHasRowHarmful))
 end
 
 -- Applies settings, filters, sizes and fonts to the secure containers and their
@@ -955,7 +1141,7 @@ local function ApplySecureContainers()
 	for _, known in ipairs(KNOWN) do
 		local entry = entryByKey[known.key]
 		local idSet = entry and entry.spellIDSet or {}
-		local activeInSlot = liveEnabled and entry ~= nil and InAlert(entry) and entry.hasSpellIDs
+		local activeInSlot = liveEnabled and entry ~= nil and InAlert(entry) and entry.handledByContainer
 		slotContainer:SetAuraSlotCandidateFilters(known.key, { includeSpellIDs = idSet })
 		slotContainer:SetAuraSlotEnabled(known.key, activeInSlot)
 
@@ -971,33 +1157,18 @@ local function ApplySecureContainers()
 	end
 	slotContainer:SetEnabled(liveEnabled)
 
-	-- Configure the shared row group with every tracked non-slot proc that has spell IDs.
-	local rowSpellIDs = BuildRowSpellIDSet()
-	lastHasRowSpells = next(rowSpellIDs) ~= nil
+	-- Configure the shared row groups with every tracked non-slot aura handled by CustomAuraContainer.
+	local rowHelpfulIDs = BuildRowSpellIDSet("HELPFUL")
+	local rowHarmfulIDs = BuildRowSpellIDSet("HARMFUL")
+	lastHasRowHelpful = next(rowHelpfulIDs) ~= nil
+	lastHasRowHarmful = next(rowHarmfulIDs) ~= nil
 
 	rowContainer:SetScale(cfg.scale)
 	rowContainer:ClearAllPoints()
 	rowContainer:SetPoint("TOPLEFT", rowAnchor, "TOPLEFT", 0, 0)
-	rowContainer:SetAuraGroupLayout("row", {
-		elementSpacing = GAP,
-		elementWidth = cfg.iconSize,
-		elementHeight = cfg.iconSize,
-	})
-	rowContainer:SetAuraGroupCandidateFilters("row", { includeSpellIDs = rowSpellIDs })
-	rowContainer:SetAuraGroupEnabled("row", liveEnabled and lastHasRowSpells)
-
-	local frameCount = rowContainer:GetAuraGroupFrameCount("row")
-	for index = 1, frameCount do
-		local frame = rowContainer:GetAuraGroupFrame("row", index)
-		if frame then
-			frame:SetSize(cfg.iconSize, cfg.iconSize)
-			local visual = rowVisuals[frame]
-			if visual then
-				StyleRowVisual(visual, cfg.fontSize)
-			end
-		end
-	end
-	rowContainer:SetEnabled(liveEnabled and lastHasRowSpells)
+	ConfigureRowGroup(rowContainer, "row", rowHelpfulIDs, lastHasRowHelpful, liveEnabled, cfg)
+	ConfigureRowGroup(rowContainer, "rowHarmful", rowHarmfulIDs, lastHasRowHarmful, liveEnabled, cfg)
+	rowContainer:SetEnabled(liveEnabled and (lastHasRowHelpful or lastHasRowHarmful))
 end
 
 --------------------------------------------------------------------------------
@@ -1113,6 +1284,7 @@ local function PreviewEntries()
 			fallbackIcon = entry.fallbackIcon,
 			expiration = now + duration,
 			previewDuration = duration,
+			applications = entry.castTrack and entry.castTrack.maxStacks and math.min(3, entry.castTrack.maxStacks) or nil,
 		}
 		if InAlert(entry) then
 			byKey[entry.key] = preview
@@ -1214,6 +1386,65 @@ local function OnCombatEnd()
 	end
 end
 
+-- Tracks player-cast self-debuffs (such as Arcane Blast) during combat when
+-- Blizzard_AuraContainerUtil disallows includeSpellIDs on non-NeverSecret HARMFUL player auras.
+local function OnSpellCastSucceeded(unit, _, spellID)
+	if unit ~= "player" or not rowAnchor or not RG.db or not RG.db.enabled then
+		return
+	end
+	if RG.IsSecret(spellID) or type(spellID) ~= "number" then
+		return
+	end
+	local matched = castTrackBySpellID[spellID]
+	if not matched then
+		return
+	end
+	local now = GetTime()
+	local updated = false
+	for _, known in ipairs(matched) do
+		local entry = entryByKey[known.key]
+		if entry and not entry.handledByContainer then
+			local ct = known.castTrack
+			if entry.state == "active" and entry.expiration and entry.expiration > now then
+				local stacks = (entry.applications or 1) + 1
+				if ct.maxStacks and stacks > ct.maxStacks then
+					stacks = ct.maxStacks
+				end
+				entry.applications = stacks
+				if ct.refreshes then
+					entry.expiration = now + ct.duration
+				end
+			else
+				entry.state = "active"
+				entry.applications = 1
+				entry.expiration = now + ct.duration
+				entry.icon = entry.icon or entry.fallbackIcon
+			end
+			entry.lastCastTime = now
+			updated = true
+		end
+	end
+	if updated then
+		Redraw()
+	end
+end
+
+local function OnPlayerDead()
+	if not rowAnchor or not RG.db then
+		return
+	end
+	local cleared = false
+	for _, entry in ipairs(entries) do
+		if entry.castTrack and entry.state == "active" then
+			entry.state, entry.icon, entry.expiration, entry.applications, entry.lastCastTime = "absent", nil, nil, nil, nil
+			cleared = true
+		end
+	end
+	if cleared then
+		Redraw()
+	end
+end
+
 -- Redraws preview and fallback timers, and re-reads once a fallback timer runs out.
 local sinceTick = 0
 local function OnUpdate(_, elapsed)
@@ -1286,6 +1517,8 @@ RG.OnLogin(function()
 	BuildEntries()
 	InitSecureContainers()
 	RG.RegisterEvent("UNIT_AURA", RG.Update, "player")
+	RG.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", OnSpellCastSucceeded, "player")
+	RG.RegisterEvent("PLAYER_DEAD", OnPlayerDead)
 	RG.RegisterEvent("PLAYER_ENTERING_WORLD", RG.Update)
 	RG.RegisterEvent("PLAYER_REGEN_ENABLED", OnCombatEnd)
 	RG.Apply()
@@ -1404,12 +1637,25 @@ function RG.Probe(query)
 
 	local ids = SortedIDs(idSet)
 	local idText = #ids > 0 and table.concat(ids, ", ") or "none (name-only)"
+	local filter = (targetEntry and targetEntry.filter) or (known and known.filter) or "HELPFUL"
 	add("Engine: %s | in combat: %s | auras restricted: %s%s",
 		useSecureContainer and "CustomAuraContainer" or "fallback",
 		YesNo(InCombatLockdown and InCombatLockdown()),
 		YesNo(RG.AurasRestricted()),
 		pendingApply and " (apply pending)" or "")
-	add("%s: spell IDs [%s]", targetName, idText)
+	add("%s (%s): spell IDs [%s]", targetName, filter, idText)
+	if known and known.castTrack and known.castTrack.spellIDs then
+		local castIDs = {}
+		for _, cid in ipairs(known.castTrack.spellIDs) do
+			castIDs[#castIDs + 1] = cid
+		end
+		table.sort(castIDs)
+		add("Cast spell IDs: [%s] | duration: %ds (%s) | max stacks: %d",
+			table.concat(castIDs, ", "),
+			known.castTrack.duration,
+			known.castTrack.refreshes and "refreshing" or "non-refreshing",
+			known.castTrack.maxStacks or 1)
+	end
 
 	local firstID = ids[1] or (known and known.predicateID)
 	add("C_Secrets: base secrecy %s, secret right now: %s",
@@ -1417,18 +1663,36 @@ function RG.Probe(query)
 		tostring(RG.AuraSecret(firstID or targetName)))
 
 	if not targetEntry then
-		add("Tracking: disabled")
+		if known and not RG.IsApplicableToPlayer(known) then
+			add("Tracking: inactive (class: %s)", known.class)
+		else
+			add("Tracking: disabled")
+		end
 	elseif targetEntry.handledByContainer then
 		local inSlot = InAlert(targetEntry)
+		local rowGroup = filter == "HARMFUL" and "rowHarmful" or "row"
 		local mode = inSlot and "own icon (secure slot)" or "shared row (secure group)"
 		local active = inSlot
 			and (slotContainer and slotContainer:IsAuraSlotEnabled(targetEntry.key))
-			or (not inSlot and rowContainer and rowContainer:IsAuraGroupEnabled("row"))
+			or (not inSlot and rowContainer and rowContainer:IsAuraGroupEnabled(rowGroup))
 		add("Tracking: %s | enabled: %s | test preview: %s", mode, YesNo(active), YesNo(testMode))
+	elseif targetEntry.castTrack then
+		local stackText = targetEntry.applications and (" x" .. targetEntry.applications) or ""
+		local remText = (targetEntry.expiration and targetEntry.expiration > GetTime())
+			and (" (" .. FormatRemaining(targetEntry.expiration - GetTime()) .. "s)") or ""
+		add("Tracking: cast-tracked + aura sync (HARMFUL debuff; CustomAuraContainer requires NeverSecret) | state: %s%s%s | readable: %s",
+			targetEntry.state, stackText, remText, YesNo(targetEntry.readable))
 	else
+		local reason
+		if not targetEntry.hasSpellIDs then
+			reason = "unresolved name-only"
+		elseif filter == "HARMFUL" and useSecureContainer then
+			reason = "HARMFUL debuff not NeverSecret"
+		else
+			reason = "no CustomAuraContainer"
+		end
 		add("Tracking: fallback (%s) | state: %s | readable: %s",
-			targetEntry.hasSpellIDs and "no CustomAuraContainer" or "unresolved name-only",
-			targetEntry.state, YesNo(targetEntry.readable))
+			reason, targetEntry.state, YesNo(targetEntry.readable))
 	end
 
 	return lines
@@ -1446,6 +1710,11 @@ function RG.StatusLine()
 	for _, entry in ipairs(entries) do
 		if entry.handledByContainer then
 			parts[#parts + 1] = ("%s (%s)"):format(entry.name, InAlert(entry) and "slot" or "row")
+		elseif entry.castTrack then
+			local detail = entry.state == "active"
+				and ("active" .. (entry.applications and (" x" .. entry.applications) or ""))
+				or "idle"
+			parts[#parts + 1] = ("%s (cast-tracked, %s)"):format(entry.name, detail)
 		else
 			parts[#parts + 1] = ("%s %s%s"):format(entry.name, entry.state,
 				entry.hasSpellIDs and "" or " (name-only)")

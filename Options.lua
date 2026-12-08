@@ -93,18 +93,22 @@ local function BuildPanel()
 		RG.Print("Icon positions reset.")
 	end)
 
-	Header("Procs", "Built-in procs work in and out of combat. Add any other buff with /runeglow add <name or spellID>.")
+	Header("Procs & debuffs", "Built-in procs and debuffs work in and out of combat. Add any other aura with /runeglow add <name or spellID>.")
 	for _, known in ipairs(RG.KNOWN) do
-		Checkbox("TRACK_" .. known.key, known.label, known.tooltip, not known.off,
-			function() return RG.db.tracked[known.key] end,
-			function(v) RG.db.tracked[known.key] = v end)
+		if RG.IsApplicableToPlayer(known) then
+			Checkbox("TRACK_" .. known.key, known.label, known.tooltip, not known.off,
+				function() return RG.db.tracked[known.key] end,
+				function(v) RG.db.tracked[known.key] = v end)
+		end
 	end
 
-	Header("Own icons", "A ticked proc gets its own icon with the countdown inside, that you can drag anywhere. An unticked one goes in the row.")
+	Header("Own icons", "A ticked proc or debuff gets its own icon with the countdown inside, that you can drag anywhere. An unticked one goes in the row.")
 	for _, known in ipairs(RG.KNOWN) do
-		Checkbox("OWN_" .. known.key, "Own icon: " .. known.name, nil, true,
-			function() return RG.db.alerts[known.key].separate end,
-			function(v) RG.db.alerts[known.key].separate = v end)
+		if RG.IsApplicableToPlayer(known) then
+			Checkbox("OWN_" .. known.key, "Own icon: " .. known.name, nil, true,
+				function() return RG.db.alerts[known.key].separate end,
+				function(v) RG.db.alerts[known.key].separate = v end)
+		end
 	end
 	Checkbox("SHOW_NAMES", "Show proc names", "Show the proc's name above its own icon.", defaults.showNames,
 		function() return RG.db.showNames end,
@@ -160,12 +164,12 @@ local COMMANDS = {
 	{ "unlock", "let the icons be dragged" },
 	{ "scale <0.5-2.0>", "set the scale of every icon and the row" },
 	{ "reset", "put every icon back at its default position" },
-	{ "add <name or spellID>", "track another buff, in the row" },
-	{ "remove <name or spellID>", "stop tracking a buff" },
-	{ "list", "the buffs being tracked" },
-	{ "scan", "list the buffs on you by name, to find a proc's exact name" },
-	{ "status", "what each tracked buff is currently using" },
-	{ "probe [proc]", "show how Runeglow tracks a proc right now (Insight by default)" },
+	{ "add <name or spellID>", "track another buff or debuff, in the row" },
+	{ "remove <name or spellID>", "stop tracking a buff or debuff" },
+	{ "list", "the buffs and debuffs being tracked" },
+	{ "scan", "list the buffs and debuffs on you by name and spell ID" },
+	{ "status", "what each tracked aura is currently using" },
+	{ "probe [proc]", "show how Runeglow tracks a proc or debuff right now (Insight by default)" },
 }
 
 local function PrintHelp()
@@ -179,15 +183,16 @@ end
 local function PrintScan()
 	local list, hidden = RG.Scan()
 	if not list then
-		RG.Print("Your buffs cannot be read right now (hidden in combat?). Try again out of combat.")
+		RG.Print("Your auras cannot be read right now (hidden in combat?). Try again out of combat.")
 	elseif #list == 0 and hidden == 0 then
-		RG.Print("You have no buffs.")
+		RG.Print("You have no buffs or debuffs.")
 	else
 		local note = hidden > 0 and (" (%d hidden)"):format(hidden) or ""
-		RG.Print(("%d buff(s) on you%s. Track one with |cffffffff/runeglow add <name or spellID>|r:"):format(#list, note))
-		for _, buff in ipairs(list) do
-			RG.Print(("|cffffffff%s|r (spell %s%s)"):format(buff.name, tostring(buff.spellId),
-				buff.duration and (", " .. math.floor(buff.duration + 0.5) .. "s") or ""))
+		RG.Print(("%d aura(s) on you%s. Track one with |cffffffff/runeglow add <name or spellID>|r:"):format(#list, note))
+		for _, aura in ipairs(list) do
+			local kind = aura.isHarmful and "debuff, " or ""
+			RG.Print(("|cffffffff%s|r (%sspell %s%s)"):format(aura.name, kind, tostring(aura.spellId),
+				aura.duration and (", " .. math.floor(aura.duration + 0.5) .. "s") or ""))
 		end
 	end
 end
@@ -195,7 +200,7 @@ end
 local function PrintList()
 	local names = {}
 	for _, known in ipairs(RG.KNOWN) do
-		if RG.db.tracked[known.key] then
+		if RG.IsApplicableToPlayer(known) and RG.db.tracked[known.key] then
 			names[#names + 1] = known.name .. (RG.db.alerts[known.key].separate and "" or " (row)")
 		end
 	end
