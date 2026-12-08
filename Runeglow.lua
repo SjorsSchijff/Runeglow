@@ -31,8 +31,8 @@
 --
 -- CustomAuraContainer filters by spell ID, not by name. Built-in procs with a
 -- fixed spell ID work immediately; Revelation (which has a buff per class)
--- discovers adjacent variants from C_Spell.GetSpellInfo at login and learns any
--- remaining class ID automatically when seen out of combat. Buffs added via
+-- lists every class's buff ID and learns any additional ID when seen out of
+-- combat. Buffs added via
 -- /runeglow add accept either a spell ID or a buff name; names are resolved via
 -- C_Spell.GetSpellInfo or learned the first time they appear out of combat and
 -- persisted in RuneglowDB.resolvedIDs. Any still-unresolved name-only buff (or
@@ -51,8 +51,18 @@ RG.KNOWN = {
 		key = "revelation",
 		name = "Revelation",
 		predicateID = 1323392,
-		seedSpellIDs = { 1323392 },
-		discoverVariants = true,
+		-- One buff per class (Forever 1.60.1 DB2). Listed explicitly rather than
+		-- scanning nearby IDs, which would risk matching the hidden driver 1248806
+		-- next to Mage's 1248808.
+		seedSpellIDs = {
+			1248808, -- Mage
+			1323377, -- Priest
+			1323392, -- Warlock
+			1323400, -- Druid
+			1323410, -- Hunter
+			1323418, -- Shaman
+			1323419, -- Paladin
+		},
 		label = "Revelation (weapon)",
 		tooltip = "When a non-periodic spell fails to crit: your next non-periodic spell has 100% more crit chance, for 15 seconds or until that spell.",
 		icon = "Interface\\Icons\\Spell_Holy_MindVision",
@@ -334,6 +344,13 @@ local function FindKnown(query)
 		for _, known in ipairs(KNOWN) do
 			if known.spellID == spellID then
 				return known
+			end
+			if known.seedSpellIDs then
+				for _, id in ipairs(known.seedSpellIDs) do
+					if id == spellID then
+						return known
+					end
+				end
 			end
 			local variants = discoveredVariants[known.key]
 			if variants and variants[spellID] then
