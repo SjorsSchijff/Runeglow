@@ -47,7 +47,8 @@ Track any other buff or debuff with `/runeglow add <name or spellID>`.
 - **Or keep them together**: set any built-in proc to **Shared row** and it joins a compact row of
   smaller icons, along with any buffs or debuffs you add yourself.
 - **Your colour**: the border and proc names use one colour you choose. Runeglow violet by default.
-- **Stack counts** on any aura that stacks, such as Arcane Blast.
+- **High-contrast icons**: dims bright icon artwork slightly and adds thicker outlines and shadows to timers and stack counts so bright icons (like Arcane Blast and Clearcasting) stay easy to read. Off by default; turn it on in Options or with `/runeglow contrast on`.
+- **Stack counts** in gold on any aura that stacks, such as Arcane Blast, so they stand apart from the white countdown timer.
 - **Scale and sizes**: one overall scale, plus separate sizes for standalone icons, row icons and the
   row timer. Changing the scale keeps every icon where you put it.
 
@@ -60,7 +61,7 @@ Open *Options > AddOns > Runeglow*, or type `/runeglow`.
 | *(top)* | **Enable Runeglow**, **Lock positions**, **Preview icons**, **Reset positions** |
 | **Built-in procs & debuffs** | One dropdown per proc: **Standalone icon**, **Shared row** or **Off** |
 | **Custom spells** | A short guide to `/runeglow add`, `remove`, `list` and `scan` |
-| **Appearance** | **Frame color**, **Reset frame color**, **Overall scale** |
+| **Appearance** | **Frame color**, **Reset frame color**, **High-contrast icons**, **Overall scale** |
 | **Standalone icons** | **Show proc names**, **Standalone icon size** |
 | **Shared row** | **Row icon size**, **Row timer size** |
 
@@ -75,6 +76,7 @@ Buffs and debuffs you add yourself always go in the shared row.
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Set the scale of every icon and the row |
 | `/runeglow color <#RRGGBB/name/reset>` | Set the border and name colour: a hex code, a preset name, or `reset` for violet. With nothing after it, shows the current colour |
+| `/runeglow contrast [on/off]` | Toggle high-contrast icon dimming and thick text outlines |
 | `/runeglow reset` | Put every icon back at its default position |
 | `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
 | `/runeglow list` | The buffs and debuffs being tracked |

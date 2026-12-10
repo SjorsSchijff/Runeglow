@@ -36,7 +36,8 @@ Every icon is the aura's own icon from the game. The Mage entries only show up o
 - **Or keep them together.** Set any proc to *Shared row* and it joins a compact row of smaller icons, next to any buffs you add yourself.
 - **Your colour.** Violet, gold, white, red, green, blue, cyan, orange, pink, or any colour from the picker. Runeglow violet by default.
 - **Clean by default.** Just the icon and the countdown; tick *Show proc names* if you want each name above its icon.
-- **Stack counts** shown when a buff has them.
+- **Easy to read on bright icons.** *High-contrast icons* (off by default) dims icon art slightly and adds thicker outlines and shadows to timers and stack counts.
+- **Gold stack counts** shown when a buff or debuff stacks, separating stacks from the white countdown timer.
 - **Scale and sizes** adjustable: one overall scale, plus separate sizes for standalone icons, row icons and the row timer. Changing the scale keeps every icon exactly where you put it.
 - **Works in any client language.** Built-in procs are found by spell ID, not by name.
 - **Safe in combat.** If the game hides buff details from addons mid-fight, a showing icon keeps counting down and everything is checked again when combat ends.
@@ -47,7 +48,7 @@ Every icon is the aura's own icon from the game. The Mage entries only show up o
 Open **Options > AddOns > Runeglow**, or type `/runeglow`. There you can:
 
 - set each proc to *Standalone icon*, *Shared row* or *Off*
-- pick the *Frame color*, or reset it to violet
+- pick the *Frame color*, reset it to violet, or toggle *High-contrast icons*
 - set the overall scale, the standalone icon size, and the row icon and timer sizes
 - turn on *Preview icons* to drag everything into place, then *Lock positions*
 
@@ -62,6 +63,7 @@ Then turn off *Preview icons*. Icons only show up when a proc is active.
 | `/runeglow lock` / `unlock` | Stop or allow dragging |
 | `/runeglow scale <0.5-2.0>` | Scale every icon and the row |
 | `/runeglow color <#RRGGBB/name/reset>` | Set the border and name colour (presets: violet, gold, white, red, green, blue, cyan, orange, pink). On its own, shows the current colour |
+| `/runeglow contrast [on/off]` | Toggle high-contrast icon dimming and thick text outlines |
 | `/runeglow reset` | Put every icon back at its default position |
 | `/runeglow add <name or ID>` / `remove <name or ID>` | Track another buff or debuff, or stop tracking one |
 | `/runeglow list` | Show what is being tracked |

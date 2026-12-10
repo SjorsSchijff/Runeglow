@@ -195,6 +195,8 @@ local DEFAULTS = {
 	scale = 1,
 	-- Border and title colour (8-char ARGB hex; defaults to Runeglow brand violet).
 	frameColor = RG.DEFAULT_COLOR_HEX,
+	-- Darken icon art slightly and use thicker text outlines with drop shadows.
+	highContrast = false,
 	-- Each proc's standalone icon.
 	alertSize = 48,
 	-- The proc's name above its standalone icon.
@@ -229,6 +231,8 @@ RG.DEFAULTS = DEFAULTS
 local GAP = 4
 local BORDER = 1
 local ALERT_INSET = 3
+local ICON_DIM_ALPHA = 0.3
+local STACK_COLOR = { 1, 0.82, 0 }
 -- How often preview and fallback timers redraw.
 local TICK = 0.1
 -- Grace window after UNIT_SPELLCAST_SUCCEEDED before an out-of-combat
@@ -899,6 +903,16 @@ local function CreateTimerFormatter()
 	return ok and formatter or nil
 end
 
+local function ApplyTextStyle(fontString, size, highContrast)
+	fontString:SetFont(RG.FONT, size, highContrast and "THICKOUTLINE" or "OUTLINE")
+	if highContrast then
+		fontString:SetShadowColor(0, 0, 0, 1)
+		fontString:SetShadowOffset(1, -1)
+	else
+		fontString:SetShadowOffset(0, 0)
+	end
+end
+
 local function BuildAlertVisual(parent, titleText)
 	local r, g, b = RG.GetFrameColor()
 	local visual = CreateFrame("Frame", nil, parent)
@@ -927,6 +941,12 @@ local function BuildAlertVisual(parent, titleText)
 	visual.icon:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -ALERT_INSET, ALERT_INSET)
 	visual.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
+	-- Dark scrim above icon art (inside the border) so bright highlights do not wash out text.
+	visual.dim = visual:CreateTexture(nil, "ARTWORK", nil, 1)
+	visual.dim:SetAllPoints(visual.icon)
+	visual.dim:SetColorTexture(0, 0, 0, ICON_DIM_ALPHA)
+	visual.dim:Hide()
+
 	visual.timer = visual:CreateFontString(nil, "OVERLAY")
 	visual.timer:SetFont(RG.FONT, 19, "OUTLINE")
 	visual.timer:SetPoint("CENTER", visual, "CENTER", 0, 0)
@@ -935,7 +955,7 @@ local function BuildAlertVisual(parent, titleText)
 	visual.count = visual:CreateFontString(nil, "OVERLAY")
 	visual.count:SetFont(RG.FONT, 12, "OUTLINE")
 	visual.count:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -3, 3)
-	visual.count:SetTextColor(1, 1, 1)
+	visual.count:SetTextColor(STACK_COLOR[1], STACK_COLOR[2], STACK_COLOR[3])
 
 	visual.title = visual:CreateFontString(nil, "OVERLAY")
 	visual.title:SetFont(RG.FONT, 12, "OUTLINE")
@@ -949,19 +969,23 @@ local function BuildAlertVisual(parent, titleText)
 	return visual
 end
 
-local function StyleAlertVisual(visual, alertSize, showNames)
+local function StyleAlertVisual(visual, alertSize, showNames, highContrast)
 	local r, g, b = RG.GetFrameColor()
 	if visual.edges then
 		for _, line in ipairs(visual.edges) do
 			line:SetColorTexture(r, g, b, 0.9)
 		end
 	end
-	visual.title:SetFont(RG.FONT, 12, "OUTLINE")
+	if visual.dim then
+		visual.dim:SetShown(highContrast)
+	end
+	ApplyTextStyle(visual.title, 12, highContrast)
 	visual.title:SetTextColor(r, g, b)
 	visual.title:SetShown(showNames)
 	-- The countdown fills most of the icon, as on a cooldown.
-	visual.timer:SetFont(RG.FONT, math.max(10, math.floor(alertSize * 0.4)), "OUTLINE")
-	visual.count:SetFont(RG.FONT, math.max(10, math.floor(alertSize * 0.25)), "OUTLINE")
+	ApplyTextStyle(visual.timer, math.max(10, math.floor(alertSize * 0.4)), highContrast)
+	ApplyTextStyle(visual.count, math.max(10, math.floor(alertSize * 0.25)), highContrast)
+	visual.count:SetTextColor(STACK_COLOR[1], STACK_COLOR[2], STACK_COLOR[3])
 end
 
 local function BuildRowVisual(parent)
@@ -978,10 +1002,15 @@ local function BuildRowVisual(parent)
 	visual.icon:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -BORDER, BORDER)
 	visual.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
+	visual.dim = visual:CreateTexture(nil, "ARTWORK", nil, 1)
+	visual.dim:SetAllPoints(visual.icon)
+	visual.dim:SetColorTexture(0, 0, 0, ICON_DIM_ALPHA)
+	visual.dim:Hide()
+
 	visual.count = visual:CreateFontString(nil, "OVERLAY")
 	visual.count:SetFont(RG.FONT, 10, "OUTLINE")
 	visual.count:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -2, 2)
-	visual.count:SetTextColor(1, 1, 1)
+	visual.count:SetTextColor(STACK_COLOR[1], STACK_COLOR[2], STACK_COLOR[3])
 
 	visual.timer = visual:CreateFontString(nil, "OVERLAY")
 	visual.timer:SetFont(RG.FONT, 13, "OUTLINE")
@@ -990,14 +1019,18 @@ local function BuildRowVisual(parent)
 	return visual
 end
 
-local function StyleRowVisual(visual, fontSize)
+local function StyleRowVisual(visual, fontSize, highContrast)
 	local r, g, b = RG.GetFrameColor()
 	if visual.border then
 		visual.border:SetColorTexture(r, g, b, 0.9)
 	end
+	if visual.dim then
+		visual.dim:SetShown(highContrast)
+	end
 	local countFontSize = math.max(8, fontSize - 3)
-	visual.count:SetFont(RG.FONT, countFontSize, "OUTLINE")
-	visual.timer:SetFont(RG.FONT, fontSize, "OUTLINE")
+	ApplyTextStyle(visual.count, countFontSize, highContrast)
+	visual.count:SetTextColor(STACK_COLOR[1], STACK_COLOR[2], STACK_COLOR[3])
+	ApplyTextStyle(visual.timer, fontSize, highContrast)
 end
 
 --------------------------------------------------------------------------------
@@ -1014,7 +1047,7 @@ local function MakeSlotInitializer(known, anchorFrame)
 		pcall(auraFrame.EnableMouse, auraFrame, false)
 
 		local visual = BuildAlertVisual(auraFrame, known.name)
-		StyleAlertVisual(visual, cfg.alertSize, cfg.showNames)
+		StyleAlertVisual(visual, cfg.alertSize, cfg.showNames, cfg.highContrast)
 		slotVisuals[known.key] = visual
 
 		auraFrame:SetIcon(visual.icon)
@@ -1031,7 +1064,7 @@ local function InitRowButton(auraFrame)
 	pcall(auraFrame.EnableMouse, auraFrame, false)
 
 	local visual = BuildRowVisual(auraFrame)
-	StyleRowVisual(visual, cfg.fontSize)
+	StyleRowVisual(visual, cfg.fontSize, cfg.highContrast)
 	rowVisuals[auraFrame] = visual
 
 	auraFrame:SetIcon(visual.icon)
@@ -1069,7 +1102,7 @@ local function ConfigureRowGroup(rc, groupKey, spellIDs, hasSpells, liveEnabled,
 			frame:SetSize(cfg.iconSize, cfg.iconSize)
 			local visual = rowVisuals[frame]
 			if visual then
-				StyleRowVisual(visual, cfg.fontSize)
+				StyleRowVisual(visual, cfg.fontSize, cfg.highContrast)
 			end
 		end
 	end
@@ -1222,7 +1255,7 @@ local function ApplySecureContainers()
 		end
 		local visual = slotVisuals[known.key]
 		if visual then
-			StyleAlertVisual(visual, cfg.alertSize, cfg.showNames)
+			StyleAlertVisual(visual, cfg.alertSize, cfg.showNames, cfg.highContrast)
 		end
 	end
 	slotContainer:SetEnabled(liveEnabled)
@@ -1270,7 +1303,7 @@ local function LayoutFallbackRow(shown, belowSecureRow)
 	for index, entry in ipairs(shown) do
 		local icon = GetFallbackRowIcon(index)
 		icon:SetSize(cfg.iconSize, cfg.iconSize)
-		StyleRowVisual(icon.visual, cfg.fontSize)
+		StyleRowVisual(icon.visual, cfg.fontSize, cfg.highContrast)
 		icon:ClearAllPoints()
 		icon:SetPoint("TOPLEFT", rowAnchor, "TOPLEFT", (index - 1) * (cfg.iconSize + GAP), y)
 		icon.visual.icon:SetTexture(entry.icon or entry.fallbackIcon)
@@ -1313,7 +1346,7 @@ local function ApplyAlertAnchor(anchor, key)
 	anchor:SetSize(cfg.alertSize, cfg.alertSize)
 	anchor:SetScale(cfg.scale)
 	RG.RestorePoint(anchor, cfg.alerts[key].point)
-	StyleAlertVisual(anchor.visual, cfg.alertSize, cfg.showNames)
+	StyleAlertVisual(anchor.visual, cfg.alertSize, cfg.showNames, cfg.highContrast)
 end
 
 -- entry is nil to hide the anchor's preview/fallback visual.
