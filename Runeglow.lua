@@ -196,7 +196,7 @@ local DEFAULTS = {
 	-- Border and title colour (8-char ARGB hex; defaults to Runeglow brand violet).
 	frameColor = RG.DEFAULT_COLOR_HEX,
 	-- Darken icon art slightly and use thicker text outlines with drop shadows.
-	highContrast = true,
+	highContrast = false,
 	-- Each proc's standalone icon.
 	alertSize = 48,
 	-- The proc's name above its standalone icon.
@@ -231,7 +231,7 @@ RG.DEFAULTS = DEFAULTS
 local GAP = 4
 local BORDER = 1
 local ALERT_INSET = 3
-local ICON_DIM_ALPHA = 0.45
+local ICON_DIM_ALPHA = 0.3
 local STACK_COLOR = { 1, 0.82, 0 }
 -- How often preview and fallback timers redraw.
 local TICK = 0.1

@@ -36,7 +36,7 @@ Every icon is the aura's own icon from the game. The Mage entries only show up o
 - **Or keep them together.** Set any proc to *Shared row* and it joins a compact row of smaller icons, next to any buffs you add yourself.
 - **Your colour.** Violet, gold, white, red, green, blue, cyan, orange, pink, or any colour from the picker. Runeglow violet by default.
 - **Clean by default.** Just the icon and the countdown; tick *Show proc names* if you want each name above its icon.
-- **Easy to read on bright icons.** *High-contrast icons* (on by default) subtly dims icon art and adds thicker outlines and shadows to timers and stack counts.
+- **Easy to read on bright icons.** *High-contrast icons* (off by default) dims icon art slightly and adds thicker outlines and shadows to timers and stack counts.
 - **Gold stack counts** shown when a buff or debuff stacks, separating stacks from the white countdown timer.
 - **Scale and sizes** adjustable: one overall scale, plus separate sizes for standalone icons, row icons and the row timer. Changing the scale keeps every icon exactly where you put it.
 - **Works in any client language.** Built-in procs are found by spell ID, not by name.

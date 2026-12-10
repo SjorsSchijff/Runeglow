@@ -47,7 +47,7 @@ Track any other buff or debuff with `/runeglow add <name or spellID>`.
 - **Or keep them together**: set any built-in proc to **Shared row** and it joins a compact row of
   smaller icons, along with any buffs or debuffs you add yourself.
 - **Your colour**: the border and proc names use one colour you choose. Runeglow violet by default.
-- **High-contrast icons**: dims bright icon artwork slightly and adds thicker outlines and shadows to timers and stack counts so bright icons (like Arcane Blast and Clearcasting) stay easy to read; toggleable in Options or with `/runeglow contrast`.
+- **High-contrast icons**: dims bright icon artwork slightly and adds thicker outlines and shadows to timers and stack counts so bright icons (like Arcane Blast and Clearcasting) stay easy to read. Off by default; turn it on in Options or with `/runeglow contrast on`.
 - **Stack counts** in gold on any aura that stacks, such as Arcane Blast, so they stand apart from the white countdown timer.
 - **Scale and sizes**: one overall scale, plus separate sizes for standalone icons, row icons and the
   row timer. Changing the scale keeps every icon where you put it.

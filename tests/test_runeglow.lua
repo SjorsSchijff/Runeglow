@@ -627,13 +627,22 @@ local function RunSuite(runeglowSource)
 		local RG = Mock.LoadAddon(env, overrides)
 		env._fireEvent("PLAYER_LOGIN")
 
-		assert(RG.db.highContrast == true, "High-contrast icons should be enabled by default")
+		assert(RG.db.highContrast == false, "High-contrast icons should be disabled by default")
 		local setting = env._settings.byVariable.RUNEGLOW_HIGH_CONTRAST
 		assert(setting ~= nil and setting.varType == "boolean", "Missing RUNEGLOW_HIGH_CONTRAST setting")
-		assert(setting:GetValue() == true, "Setting should reflect default enabled state")
+		assert(setting:GetValue() == false, "Setting should reflect default disabled state")
+
+		-- Off by default: no scrim, plain outline, no shadow, but stacks are still gold
+		local anchor = env._namedFrames.Runeglow_ArcaneBlast
+		assert(not anchor.visual.dim:IsShown(), "Dim overlay should be hidden by default")
+		assert(anchor.visual.timer.font[3] == "OUTLINE", "Timer should use OUTLINE by default")
+		assert(math.abs(anchor.visual.count.textColor[2] - 0.82) < 0.01, "Stack count must be gold by default")
+
+		-- Turning on via Options applies the scrim and thick outlines everywhere
+		setting:SetValue(true)
+		assert(RG.db.highContrast == true, "Options toggle should enable highContrast")
 
 		-- Standalone anchor visual (e.g. Arcane Blast)
-		local anchor = env._namedFrames.Runeglow_ArcaneBlast
 		assert(anchor.visual.dim ~= nil, "Standalone visual missing dim overlay")
 		assert(anchor.visual.dim.layer == "ARTWORK" and anchor.visual.dim.subLevel == 1,
 			"Dim overlay must sit on ARTWORK sublevel 1 above the icon")

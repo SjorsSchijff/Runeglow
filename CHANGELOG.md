@@ -4,7 +4,7 @@
 
 - **High-contrast icons**: dims icon artwork slightly inside the border and uses thicker text outlines
   with drop shadows so countdown timers and stack counts stay legible on bright icons such as Arcane
-  Blast and Clearcasting. Enabled by default; toggle in **Appearance** or with `/runeglow contrast [on/off]`.
+  Blast and Clearcasting. Off by default; turn it on in **Appearance** or with `/runeglow contrast [on/off]`.
 - **Gold stack counts**: stack numbers are now drawn in gold (`#FFD100`) to distinguish them cleanly
   from the white countdown timer.
 
