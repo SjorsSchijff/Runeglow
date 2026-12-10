@@ -1,6 +1,6 @@
 # Runeglow
 
-## Unreleased
+## 1.5.0
 
 - **High-contrast icons**: dims icon artwork slightly inside the border and uses thicker text outlines
   with drop shadows so countdown timers and stack counts stay legible on bright icons such as Arcane
