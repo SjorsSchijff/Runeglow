@@ -245,7 +245,7 @@ local function BuildPanel()
 	Header("Custom spells", "Add any other buff or debuff by name or spell ID using slash commands. Custom spells appear in the shared row.")
 	NoteBanner(CUSTOM_SPELLS_NOTE_TITLE, CUSTOM_SPELLS_NOTE_BODY)
 
-	Header("Appearance", "Customize the border color and overall scale of Runeglow's icons.")
+	Header("Appearance", "Customize the border color, icon contrast, and overall scale of Runeglow's icons.")
 	ColorSwatch("FRAME_COLOR", "Frame color",
 		"Border and proc title color for all icons. Click the swatch to pick any color (default: Runeglow violet #9E73FF).",
 		defaults.frameColor,
@@ -264,6 +264,11 @@ local function BuildPanel()
 		NotifySetting("FRAME_COLOR")
 		RG.Print("Frame color reset to default.")
 	end)
+	Checkbox("HIGH_CONTRAST", "High-contrast icons",
+		"Darken icon artwork slightly and use thicker text outlines with shadows so timers and stack counts stay easy to read on bright icons.",
+		defaults.highContrast,
+		function() return RG.db.highContrast end,
+		function(v) RG.db.highContrast = v end)
 	Slider("SCALE", "Overall scale", "Scales all standalone icons and the shared row together while keeping their screen positions.",
 		defaults.scale, 0.5, 2, 0.1, "%.1f",
 		function() return RG.db.scale end,
@@ -322,6 +327,7 @@ local COMMANDS = {
 	{ "unlock", "let the icons be dragged" },
 	{ "scale <0.5-2.0>", "set the scale of every icon and the row" },
 	{ "color <#RRGGBB/name/reset>", "set the icon border color, or reset to default violet" },
+	{ "contrast [on/off]", "toggle icon dimming and thick text outlines for readability" },
 	{ "reset", "put every icon back at its default position" },
 	{ "add <name or spellID>", "track another buff or debuff, in the row" },
 	{ "remove <name or spellID>", "stop tracking a buff or debuff" },
@@ -439,6 +445,21 @@ function RG.HandleSlash(input)
 		RG.Print(("Scale set to |cffffffff%.1f|r."):format(RG.db.scale))
 	elseif command == "color" or command == "colour" then
 		HandleColorCommand(rest)
+	elseif command == "contrast" then
+		local arg = rest:lower()
+		if arg == "" then
+			RG.db.highContrast = not RG.db.highContrast
+		elseif arg == "on" or arg == "1" or arg == "true" then
+			RG.db.highContrast = true
+		elseif arg == "off" or arg == "0" or arg == "false" then
+			RG.db.highContrast = false
+		else
+			RG.Print("Use |cffffffff/runeglow contrast|r, |cffffffff/runeglow contrast on|r, or |cffffffff/runeglow contrast off|r.")
+			return
+		end
+		RG.Apply()
+		NotifySetting("HIGH_CONTRAST")
+		RG.Print("High-contrast icons " .. (RG.db.highContrast and "on." or "off."))
 	elseif command == "reset" then
 		RG.ResetPositions()
 		RG.Print("Icon positions reset.")

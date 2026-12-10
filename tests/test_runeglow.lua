@@ -621,6 +621,73 @@ local function RunSuite(runeglowSource)
 		assert(foundDropdown, "Frame color should fall back to dropdown when ColorSwatch API is unavailable")
 	end)
 
+	-- 16. High-contrast icons toggle (dim scrim + thick outline + drop shadow) and gold stack counts
+	test("high_contrast_icons_toggle_and_gold_stacks", function()
+		local env = Mock.NewEnv({ playerClass = "MAGE", enableSettings = true })
+		local RG = Mock.LoadAddon(env, overrides)
+		env._fireEvent("PLAYER_LOGIN")
+
+		assert(RG.db.highContrast == true, "High-contrast icons should be enabled by default")
+		local setting = env._settings.byVariable.RUNEGLOW_HIGH_CONTRAST
+		assert(setting ~= nil and setting.varType == "boolean", "Missing RUNEGLOW_HIGH_CONTRAST setting")
+		assert(setting:GetValue() == true, "Setting should reflect default enabled state")
+
+		-- Standalone anchor visual (e.g. Arcane Blast)
+		local anchor = env._namedFrames.Runeglow_ArcaneBlast
+		assert(anchor.visual.dim ~= nil, "Standalone visual missing dim overlay")
+		assert(anchor.visual.dim.layer == "ARTWORK" and anchor.visual.dim.subLevel == 1,
+			"Dim overlay must sit on ARTWORK sublevel 1 above the icon")
+		assert(anchor.visual.dim.allPointsTarget == anchor.visual.icon,
+			"Dim overlay must be anchored strictly to the icon inside the border")
+		assert(anchor.visual.dim:IsShown(), "Dim overlay should be shown when highContrast is on")
+		assert(anchor.visual.timer.font[3] == "THICKOUTLINE", "Timer should use THICKOUTLINE in high-contrast mode")
+		assert(anchor.visual.timer.shadowOffset[1] == 1 and anchor.visual.timer.shadowOffset[2] == -1,
+			"Timer should have a (1, -1) drop shadow in high-contrast mode")
+		assert(anchor.visual.count.font[3] == "THICKOUTLINE", "Stack count should use THICKOUTLINE in high-contrast mode")
+		assert(math.abs(anchor.visual.count.textColor[1] - 1) < 0.01
+			and math.abs(anchor.visual.count.textColor[2] - 0.82) < 0.01
+			and anchor.visual.count.textColor[3] == 0, "Stack count must be gold (#FFD100)")
+
+		-- Secure CustomAuraContainer slot (e.g. Clearcasting)
+		local sc = env._namedFrames.Runeglow_SlotContainer
+		local ccSlot = sc.slots.clearcasting.frame
+		assert(ccSlot._durationFont.font[3] == "THICKOUTLINE", "Secure slot timer should use THICKOUTLINE")
+		assert(ccSlot._countFont.font[3] == "THICKOUTLINE", "Secure slot count should use THICKOUTLINE")
+		assert(math.abs(ccSlot._countFont.textColor[1] - 1) < 0.01
+			and math.abs(ccSlot._countFont.textColor[2] - 0.82) < 0.01
+			and ccSlot._countFont.textColor[3] == 0, "Secure slot stack count must be gold")
+
+		-- Shared row visual (via preview)
+		RG.db.alerts.insight.separate = false
+		RG.SetPreview(true)
+		local row = env._namedFrames.Runeglow_Row
+		local rowVis = row.icons[1].visual
+		assert(rowVis.dim:IsShown(), "Row icon dim overlay should be shown when highContrast is on")
+		assert(rowVis.timer.font[3] == "THICKOUTLINE", "Row timer should use THICKOUTLINE")
+		assert(math.abs(rowVis.count.textColor[1] - 1) < 0.01
+			and math.abs(rowVis.count.textColor[2] - 0.82) < 0.01
+			and rowVis.count.textColor[3] == 0, "Row stack count must be gold")
+
+		-- Turning off via Options disables dim overlay and reverts font outlines/shadows across all visuals
+		setting:SetValue(false)
+		assert(RG.db.highContrast == false, "Options toggle should disable highContrast")
+		assert(not anchor.visual.dim:IsShown(), "Standalone dim overlay should hide when off")
+		assert(anchor.visual.timer.font[3] == "OUTLINE", "Standalone timer should revert to OUTLINE")
+		assert(anchor.visual.timer.shadowOffset[1] == 0 and anchor.visual.timer.shadowOffset[2] == 0,
+			"Standalone timer shadow should clear when off")
+		assert(ccSlot._durationFont.font[3] == "OUTLINE", "Secure slot timer should revert to OUTLINE")
+		assert(not rowVis.dim:IsShown(), "Row dim overlay should hide when off")
+		assert(rowVis.timer.font[3] == "OUTLINE", "Row timer should revert to OUTLINE")
+
+		-- Slash command /runeglow contrast toggles and supports explicit on/off
+		RG.HandleSlash("contrast")
+		assert(RG.db.highContrast == true and anchor.visual.dim:IsShown(), "/runeglow contrast should toggle on")
+		RG.HandleSlash("contrast off")
+		assert(RG.db.highContrast == false and not anchor.visual.dim:IsShown(), "/runeglow contrast off should turn off")
+		RG.HandleSlash("contrast on")
+		assert(RG.db.highContrast == true and anchor.visual.dim:IsShown(), "/runeglow contrast on should turn on")
+	end)
+
 	return passed
 end
 

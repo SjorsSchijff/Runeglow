@@ -60,14 +60,18 @@ local function NewAnimationGroup()
 	return ag
 end
 
-local function NewRegion()
+local function NewRegion(layer, subLevel)
 	local region = {
 		shown = true,
 		text = "",
 		texture = nil,
+		layer = layer,
+		subLevel = subLevel or 0,
 		points = {},
 	}
-	function region:SetAllPoints() end
+	function region:SetAllPoints(target)
+		self.allPointsTarget = target
+	end
 	function region:ClearAllPoints()
 		self.points = {}
 	end
@@ -83,7 +87,15 @@ local function NewRegion()
 	function region:SetTexCoord() end
 	function region:SetWidth() end
 	function region:SetHeight() end
-	function region:SetFont() end
+	function region:SetFont(font, size, flags)
+		self.font = { font, size, flags }
+	end
+	function region:SetShadowColor(r, g, b, a)
+		self.shadowColor = { r, g, b, a }
+	end
+	function region:SetShadowOffset(x, y)
+		self.shadowOffset = { x, y }
+	end
 	function region:SetTextColor(r, g, b, a)
 		self.textColor = { r, g, b, a }
 	end
@@ -173,11 +185,11 @@ local function NewFrame(frameType, name, parent, template, env)
 	function frame:IsShown()
 		return self.shown
 	end
-	function frame:CreateTexture()
-		return NewRegion()
+	function frame:CreateTexture(_, layer, _, subLevel)
+		return NewRegion(layer, subLevel)
 	end
-	function frame:CreateFontString()
-		return NewRegion()
+	function frame:CreateFontString(_, layer)
+		return NewRegion(layer)
 	end
 	function frame:CreateAnimationGroup()
 		return NewAnimationGroup()
